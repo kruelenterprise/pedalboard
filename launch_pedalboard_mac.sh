@@ -8,6 +8,16 @@ REPO="$HOME/PEDALBOARD-git"
 [ -d "$REPO/.git" ] || git clone "$URL" "$REPO"
 cd "$REPO"
 
+# Abertura rapida (icone da Mesa): se o app ja foi compilado, abre NA HORA. A atualizacao so roda com --update
+# (o "Atualizar e Abrir PEDAL BOARD.command" usa). Em segundo plano, avisa se existe versao nova.
+MODE="${1:-}"
+APP_EXISTENTE="$(find build -name 'PEDAL BOARD.app' -path '*Release*' 2>/dev/null | head -1 || true)"
+if [ "$MODE" != "--update" ] && [ -n "$APP_EXISTENTE" ]; then
+  open "$APP_EXISTENTE"
+  ( git fetch -q origin 2>/dev/null && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ] && /usr/bin/osascript -e 'display notification "Ha uma versao nova. Rode: Atualizar e Abrir PEDAL BOARD.command" with title "PEDAL BOARD"' ) >/dev/null 2>&1 &
+  exit 0
+fi
+
 # Fase 1: atualiza o codigo e RECARREGA este script (o git pode ter trocado este proprio arquivo)
 if [ "${PEDALBOARD_UPDATED:-0}" != 1 ]; then
   [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Existem alteracoes locais na pasta do projeto; nada foi alterado."; exit 1; }
@@ -17,7 +27,7 @@ if [ "${PEDALBOARD_UPDATED:-0}" != 1 ]; then
   git submodule sync --recursive
   git submodule update --init --recursive      # baixa os pedais (repositorios sustain e valoria) nos commits fixados
   export PEDALBOARD_UPDATED=1
-  exec /bin/bash ./launch_pedalboard_mac.sh
+  exec /bin/bash ./launch_pedalboard_mac.sh --update
 fi
 
 # Fase 2: compila, testa e abre
@@ -27,6 +37,7 @@ trap 'kill $AVISO 2>/dev/null || true' EXIT
 pkill -x "PEDAL BOARD" 2>/dev/null || true
 echo "Versao: $(git log --oneline -1)"
 mkdir -p build
+STAMP="$(git rev-parse HEAD; git submodule status | awk '{print $1}')"
 LOGB="$PWD/build/pedalboard-build.log"
 falha() {   # mostra os erros do compilador no fim da saida (o Xcode os enterra no meio de centenas de linhas)
   echo; echo "=================== ERROS DE COMPILACAO ==================="
@@ -37,12 +48,15 @@ falha() {   # mostra os erros do compilador no fim da saida (o Xcode os enterra 
   echo "Log completo: $LOGB"
   exit 1
 }
+# Nada mudou desde a ultima compilacao e o app existe: abre sem recompilar.
+if [ -n "$APP_EXISTENTE" ] && [ "$(cat build/.stamp 2>/dev/null || true)" = "$STAMP" ]; then kill $AVISO 2>/dev/null || true; open "$APP_EXISTENTE"; echo "Sem mudancas desde a ultima compilacao: aberto."; exit 0; fi
 if [ -f build/CMakeCache.txt ]; then cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >"$LOGB" 2>&1 || falha; else cmake -S . -B build -G Xcode >"$LOGB" 2>&1 || falha; fi
 cmake --build build --config Release --target PedalBoard -j 4 >>"$LOGB" 2>&1 || falha
 cmake --build build --config Release --target test_board -j 4 >>"$LOGB" 2>&1 || falha
 ctest --test-dir build -C Release --output-on-failure
 APP="$(find build -name 'PEDAL BOARD.app' -path '*Release*' | head -1)"
 [ -n "$APP" ] || { echo "PEDAL BOARD.app nao encontrado depois da compilacao."; exit 1; }
+printf "%s" "$STAMP" > build/.stamp
 kill $AVISO 2>/dev/null || true
 open "$APP"
 echo "PEDAL BOARD aberto: $APP"

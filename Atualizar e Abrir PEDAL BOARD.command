@@ -15,6 +15,6 @@ if [ -d Launchers/PEDALBOARD.app ]; then
   rm -rf "$HOME/Desktop/PEDALBOARD.app" && cp -R Launchers/PEDALBOARD.app "$HOME/Desktop/PEDALBOARD.app" && touch "$HOME/Desktop/PEDALBOARD.app" && echo "Icone PEDAL BOARD criado na Mesa."
 fi
 [ -d "$HOME/Desktop/PEDALBOARD.app" ] && /usr/bin/open -R "$HOME/Desktop/PEDALBOARD.app"   # mostra o icone no Finder (a Mesa pode estar cheia)
-bash ./launch_pedalboard_mac.sh || erro "nao foi possivel compilar ou abrir o PEDAL BOARD (veja as ultimas linhas acima)."
+bash ./launch_pedalboard_mac.sh --update || erro "nao foi possivel compilar ou abrir o PEDAL BOARD (veja as ultimas linhas acima)."
 echo; echo "Pronto. O PEDAL BOARD deve estar aberto e o icone esta na Mesa. Esta janela pode ser fechada."
 sleep 3
