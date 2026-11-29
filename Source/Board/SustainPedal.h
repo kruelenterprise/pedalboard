@@ -11,7 +11,7 @@ public:
     SustainPedal() {
         define({
             { "trim", "Input Trim", -24, 24, 0, Kind::Continuous, "", "dB" },
-            { "gate", "Noise Gate (-80 = off)", -80, -20, -60, Kind::Continuous, "", "dB" },
+            { "gate", "Noise Gate (-80 = off)", -80, -20, -50, Kind::Continuous, "", "dB" },
             { "comp", "Comp Active", 0, 1, 1, Kind::Toggle },
             { "topology", "Topology", 0, 2, 0, Kind::Choice, "FET|OPTO|TUBE" },
             { "sustain", "Sustain", 0, 100, 50, Kind::Continuous, "", "%" },

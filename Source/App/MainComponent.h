@@ -22,7 +22,7 @@ inline const juce::Colour orange(0xffff9a1f), orangeDim(0xffb86a14), silver(0xff
 inline juce::Colour tint(pb::Category c) { return c == pb::Category::Dynamics ? juce::Colour(0xffe8902a) : (c == pb::Category::Distortion ? juce::Colour(0xffd0392b) : juce::Colour(0xff7a8088)); }
 }
 
-class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::MidiInputCallback, public juce::TooltipClient {
+class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::MidiInputCallback, private juce::ChangeListener, public juce::TooltipClient {
 public:
     MainComponent() {
         skinBoard = juce::ImageCache::getFromMemory(BinaryData::PedalboardSkin_png, BinaryData::PedalboardSkin_pngSize);
@@ -49,11 +49,12 @@ public:
         }
         deviceManager.addMidiInputDeviceCallback({}, this);
         for (auto& dev : juce::MidiInput::getAvailableDevices()) deviceManager.setMidiInputDeviceEnabled(dev.identifier, true);
+        deviceManager.addChangeListener(this);      // qualquer mudanca de dispositivo/canal e salva na hora
         resized(); startTimerHz(30);
     }
     ~MainComponent() override {
-        stopTimer(); deviceManager.removeMidiInputDeviceCallback({}, this);
-        saveAppState(dataFile("pedalboard-state.xml")); if (auto xml = deviceManager.createStateXml()) xml->writeTo(dataFile("pedalboard-audio.xml"));
+        stopTimer(); deviceManager.removeChangeListener(this); deviceManager.removeMidiInputDeviceCallback({}, this);
+        savePrefs();
         shutdownAudio();
     }
 
@@ -76,6 +77,13 @@ public:
     }
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m) override { if (m.isController()) board.midiCC(m.getControllerNumber(), m.getControllerValue()); }
 
+    // Preferencias: dispositivos de audio, canal, ganho de entrada, cadeia e snapshots. Salva sozinho (a cada 10 s, ao mudar o
+    // dispositivo e ao sair) e no botao SALVAR PREFERENCIAS do SETUP. Nao precisa configurar de novo na proxima vez.
+    bool savePrefs() {
+        const bool a = saveAppState(dataFile("pedalboard-state.xml"));
+        bool b = true; if (auto xml = deviceManager.createStateXml()) b = xml->writeTo(dataFile("pedalboard-audio.xml"));
+        return a && b;
+    }
     // ---------------------------------------------------------------- estado (cadeia atual + snapshots + canal de entrada)
     bool saveAppState(const juce::File& f) const {
         juce::XmlElement x("PEDALBOARD_APP"); x.setAttribute("canalEntrada", inputChannel.load()); x.setAttribute("snapAtual", currentSnap);
@@ -389,7 +397,9 @@ private:
         if (board.inPeak.load() > 1e-6f) { silentTicks = 0; return; }
         if (++silentTicks == 90) flash("SEM SINAL DE ENTRADA: abra SETUP, escolha a interface da guitarra e o canal (e permita o microfone no macOS).", 9000);
     }
-    void timerCallback() override { checkInputSignal(); repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { savePrefs(); }
+    int prefsTick = 0;
+    void timerCallback() override { checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
 
     // Moldura de uma interface propria de produto: barra com nome, ON/OFF e FECHAR; a interface do produto ocupa o resto (proporcao mantida).
     class NativeFrame : public juce::Component, private juce::Timer {
@@ -423,14 +433,15 @@ private:
             gain.setSliderStyle(juce::Slider::LinearHorizontal); gain.setRange(-24.0, 24.0, 0.1); gain.setValue(o.board.inGainDb.load(), juce::dontSendNotification); gain.setDoubleClickReturnValue(true, 0.0); gain.setTextValueSuffix(" dB");
             gain.setTextBoxStyle(juce::Slider::TextBoxRight, false, 80, 22); gain.onValueChange = [this] { owner.board.inGainDb.store((float) gain.getValue()); }; addAndMakeVisible(gain);
             gl.setText("Ganho de entrada", juce::dontSendNotification); gl.setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(gl);
-            close.setButtonText("FECHAR"); close.onClick = [this] { juce::MessageManager::callAsync([o = &owner] { o->closeEditor(); }); }; addAndMakeVisible(close);
+            close.setButtonText("FECHAR"); close.onClick = [this] { owner.savePrefs(); juce::MessageManager::callAsync([o = &owner] { o->closeEditor(); }); }; addAndMakeVisible(close);
+            saveBtn.setButtonText("SALVAR PREFERENCIAS"); saveBtn.onClick = [this] { owner.flash(owner.savePrefs() ? "PREFERENCIAS SALVAS (ficam para a proxima vez)" : "NAO FOI POSSIVEL SALVAR AS PREFERENCIAS", 4000); }; addAndMakeVisible(saveBtn);
         }
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff101213)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
             g.setColour(pbui::text); g.setFont(juce::FontOptions(24.f, juce::Font::bold)); g.drawText("SETUP  \xc2\xb7  AUDIO E MIDI", 20, 14, 600, 36, juce::Justification::centredLeft); }
-        void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); r.removeFromTop(8);
+        void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); top.removeFromRight(10); saveBtn.setBounds(top.removeFromRight(210)); r.removeFromTop(8);
             auto row = r.removeFromTop(34); chan.setBounds(row.removeFromLeft(380)); row.removeFromLeft(20); gl.setBounds(row.removeFromLeft(140)); gain.setBounds(row.removeFromLeft(320)); r.removeFromTop(12); selector.setBounds(r); }
     private:
-        MainComponent& owner; juce::AudioDeviceSelectorComponent selector; juce::ComboBox chan; juce::Slider gain; juce::Label gl; juce::TextButton close;
+        MainComponent& owner; juce::AudioDeviceSelectorComponent selector; juce::ComboBox chan; juce::Slider gain; juce::Label gl; juce::TextButton close, saveBtn;
     };
 
     static juce::File dataFile(const char* name) { auto d = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("PEDALBOARD"); d.createDirectory(); return d.getChildFile(name); }
