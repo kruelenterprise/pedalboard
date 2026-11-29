@@ -39,6 +39,7 @@ else()
 endif()
 option(PEDALBOARD_BUILD_APP "Compila o app PEDAL BOARD" ${_default_app})
 if(PEDALBOARD_BUILD_APP)
+  juce_add_binary_data(pedalboard_skin SOURCES Assets/PedalboardSkin.png Assets/LibrarySkin.png)
   juce_add_gui_app(PedalBoard
     PRODUCT_NAME "PEDAL BOARD"
     COMPANY_NAME "Kruel Enterprise"
@@ -47,5 +48,5 @@ if(PEDALBOARD_BUILD_APP)
     MICROPHONE_PERMISSION_TEXT "O PEDAL BOARD precisa da entrada de audio da sua interface para processar a guitarra.")
   target_sources(PedalBoard PRIVATE Source/App/Main.cpp)
   target_compile_definitions(PedalBoard PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-  target_link_libraries(PedalBoard PRIVATE pedalboard_core juce::juce_audio_utils juce::juce_gui_basics juce::juce_recommended_config_flags)
+  target_link_libraries(PedalBoard PRIVATE pedalboard_core pedalboard_skin juce::juce_audio_utils juce::juce_gui_basics juce::juce_recommended_config_flags)
 endif()

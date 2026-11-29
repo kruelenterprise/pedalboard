@@ -3,14 +3,17 @@
 App que encadeia os pedais virtuais da Kruel Enterprise: **guitarra → pedal 1 → pedal 2 → … → saída**.
 É o "Lego": cada pedal é um produto com repositório próprio e entra aqui por um adaptador.
 
-## Estado (v0.1)
-- Pedais na cadeia: **SUSTAIN** (compressor + sustain infinito) e **VALORIA** (multi-distorção valvulada), usando os motores dos repositórios originais sem alterá-los (submódulos em `external/`, fixos em commits conhecidos).
-- Ordem trocável (botões `<` `>`), ON/OFF por pedal com crossfade (sem estalo), ganhos de entrada/saída, medidores, pedal de sustain MIDI (CC#64) repassado ao SUSTAIN, estado salvo/restaurado ao fechar/abrir (`pedalboard-state.xml`).
-- **Interface genérica**: todos os controles de cada pedal em sliders/chaves. As interfaces com a pele de cada produto ("ED AUDIO", castelo do VALORIA) ainda **não** estão aqui; os apps originais continuam existindo separados.
-- Verificado só em Linux (testes automáticos + captura da janela). **Não testado no Mac, com guitarra, nem com MIDI real.** Latência não medida.
+## Estado (v0.2)
+- Interface **ED AUDIO SOVEREIGN** (a arte que você enviou) com duas páginas: **PEDALBOARD** (6 slots entre IN e OUT, snapshots 1–6, CPU/taxa de amostragem reais, botão de volume de saída) e **EFFECTS LIBRARY** (só os efeitos que existem hoje: SUSTAIN e VALORIA; busca; categorias com contagem real).
+- Montagem "Lego": clique num efeito na biblioteca e ele entra no primeiro slot livre (ou no slot que você clicou). No slot: clique no corpo = editar; clique no LED/pedal = liga/desliga; arrastar = mudar de lugar; botão direito = menu (editar, ligar/desligar, mover, remover). Dá para trocar tudo com o áudio rodando.
+- **Snapshots:** snapshot vazio = clique grava a cadeia atual; snapshot gravado = clique chama; Ctrl/Cmd ou botão direito = regrava. Guarda a cadeia inteira (quais pedais, onde, ligado/desligado e todos os parâmetros).
+- SETUP abre áudio, MIDI, canal da guitarra e ganho de entrada. PRESETS e SETLISTS aparecem apagados: ainda não existem.
+- Os pedais usam os motores dos repositórios originais sem alterá-los (submódulos em `external/`). Pedal MIDI CC#64 repassado ao SUSTAIN. Estado salvo ao fechar (`pedalboard-state.xml`).
+- Cada pedal ainda abre num **editor genérico** (sliders). As peles de cada produto dentro do app ainda não estão feitas.
+- Verificado só em Linux (testes automáticos + capturas da janela + cliques simulados em biblioteca, adicionar e abrir editor). **Não testado: Mac, guitarra, MIDI real, arrastar/snapshots/menu por clique real, latência.**
 
 ## Testes
-`test_board` (11 grupos): cadeia vazia = passagem exata; faixas/NaN dos parâmetros; ordem só aceita permutações válidas; bypass total = passagem exata; VALORIA distorce na cadeia; SUSTAIN segura a nota (>10 dB); **a ordem muda o som**; CC#64 chega ao SUSTAIN; robustez (NaN/∞, blocos grandes); troca de bypass ao vivo sem salto; salvar/carregar estado e entradas inválidas.
+`test_board` (12 grupos): cadeia vazia = passagem exata; faixas/NaN dos parâmetros; ordem só aceita permutações válidas; bypass total = passagem exata; VALORIA distorce na cadeia; SUSTAIN segura a nota (>10 dB); **a ordem muda o som**; CC#64 chega ao SUSTAIN; robustez (NaN/∞, blocos grandes); troca de bypass ao vivo sem salto; salvar/carregar estado e entradas inválidas; inserir/remover/trocar pedais em slots (inclusive com outra thread processando áudio ao mesmo tempo).
 
 ## Mac
 Duplo clique em `Atualizar e Abrir PEDAL BOARD.command`: baixa tudo, cria o ícone na Mesa, compila, testa e abre. Depois, use o ícone.
@@ -19,10 +22,11 @@ Duplo clique em `Atualizar e Abrir PEDAL BOARD.command`: baixa tudo, cria o íco
 1. O produto fica no repositório dele (motor de DSP sem dependência da interface).
 2. Adicione-o como submódulo em `external/<nome>`.
 3. Crie `Source/Board/<Nome>Pedal.h` herdando de `pb::Pedal` (`define({...})` com os parâmetros, `prepare`, `process`).
-4. Registre em `MainComponent` (`board.add(...)`) e adicione um teste em `Tests/test_board.cpp`.
-Limite atual: 8 pedais na cadeia.
+4. Registre em `Source/Board/Effects.h` (nome, categoria, fábrica) e adicione um teste em `Tests/test_board.cpp`. Ele aparece sozinho na biblioteca.
+Limite atual: 6 pedais na cadeia.
 
 ## Limites conhecidos / próximos passos
 - Interfaces com a pele de cada produto dentro do app (exige separar a janela do áudio em SUSTAIN e VALORIA).
-- Presets/cenas da cadeia inteira; MIDI Learn; plugin VST3/AU.
-- Ordem trocada com áudio rolando pode dar um pequeno estalo (sem crossfade na troca de ordem).
+- PRESETS, SETLISTS, MIDI Learn; plugin VST3/AU.
+- Trocar pedais/ordem com áudio rolando pode dar um pequeno estalo (sem crossfade na troca) e, raramente, um bloco sem processar.
+- Ordenação/visualização em lista da biblioteca são só a arte (ainda sem função).

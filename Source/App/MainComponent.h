@@ -1,119 +1,56 @@
 #pragma once
-// PEDAL BOARD - janela do app: cadeia de pedais (ordem trocavel, bypass), medidores, audio/MIDI. Interface generica v1:
-// cada pedal mostra todos os seus controles; as interfaces com a pele de cada produto entram numa fase seguinte.
+// PEDAL BOARD - janela "ED AUDIO SOVEREIGN": pagina PEDALBOARD (cadeia de 6 slots, snapshots) e pagina EFFECTS LIBRARY.
+// Abordagem (igual ao SUSTAIN): a imagem da interface e o fundo; o que muda (contagens, pedais nos slots, snapshots, CPU,
+// botao de saida) e redesenhado por cima. Mostra so os efeitos que EXISTEM; o resto da biblioteca da arte original nao aparece.
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Board/Board.h"
+#include "Board/Effects.h"
 #include "Board/State.h"
-#include "Board/SustainPedal.h"
-#include "Board/ValoriaPedal.h"
+#include "Editor.h"
+#include "BinaryData.h"
 
 namespace pbui {
-const juce::Colour ink(0xff0e0f10), panel(0xff191b1d), edge(0xff3a3d40), text(0xffe9e6df), dim(0xff8d9094), accent(0xffe08a2c), on(0xff4cd17a);
+using R = juce::Rectangle<float>;
+inline const R kNav[5] = { { 472, 27, 233, 57 }, { 729, 27, 262, 57 }, { 1013, 27, 182, 57 }, { 1218, 27, 186, 57 }, { 1427, 27, 204, 57 } };   // PEDALBOARD, LIBRARY, PRESETS, SETLISTS, SETUP
+inline constexpr float kRowY[13] = { 211, 260, 308, 356, 403, 451, 498, 546, 595, 643, 693, 742, 790 };                                         // ALL + 12 categorias
+inline const R kSlotRect[6] = { { 446, 291, 150, 232 }, { 637, 291, 150, 232 }, { 829, 291, 150, 232 }, { 1020, 291, 150, 232 }, { 1212, 291, 150, 232 }, { 1404, 291, 150, 232 } };
+inline const R kSnapRect[6] = { { 377, 813, 143, 64 }, { 534, 813, 143, 64 }, { 688, 813, 140, 64 }, { 842, 813, 140, 64 }, { 997, 813, 140, 64 }, { 1152, 813, 144, 64 } };
+inline const R kAddBtn(802, 633, 364, 56), kKnob(1529, 793, 96, 96), kGrid(372, 186, 1284, 712);
+inline const juce::Colour orange(0xffff9a1f), orangeDim(0xffb86a14), silver(0xffd9d6cf), panelBg(0xff07090a);
+inline juce::Colour tint(pb::Category c) { return c == pb::Category::Dynamics ? juce::Colour(0xffe8902a) : (c == pb::Category::Distortion ? juce::Colour(0xffd0392b) : juce::Colour(0xff7a8088)); }
+}
 
-// Um controle de parametro (slider, chave ou lista) ligado a um Pedal.
-class ParamRow : public juce::Component {
-public:
-    ParamRow(pb::Pedal& p, int idx, std::function<void()> changed) : pedal(p), index(idx), onChange(std::move(changed)) {
-        const auto& d = p.desc(idx); label.setText(d.name, juce::dontSendNotification); label.setColour(juce::Label::textColourId, text); label.setFont(juce::FontOptions(13.f)); addAndMakeVisible(label);
-        if (d.kind == pb::Kind::Continuous) {
-            slider.setSliderStyle(juce::Slider::LinearHorizontal); slider.setRange(d.lo, d.hi, 0.0);
-            if (d.logScale && d.lo > 0) slider.setSkewFactorFromMidPoint(std::sqrt((double) d.lo * d.hi));
-            slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 84, 20); slider.setTextValueSuffix(juce::String(" ") + d.unit);
-            slider.setNumDecimalPlacesToDisplay(d.hi - d.lo <= 10 ? 1 : 0);
-            slider.setValue(p.get(idx), juce::dontSendNotification); slider.setDoubleClickReturnValue(true, d.def);
-            slider.setColour(juce::Slider::thumbColourId, accent); slider.setColour(juce::Slider::trackColourId, accent.darker(0.4f)); slider.setColour(juce::Slider::textBoxTextColourId, text); slider.setColour(juce::Slider::textBoxOutlineColourId, edge);
-            slider.onValueChange = [this] { pedal.set(index, (float) slider.getValue()); onChange(); }; addAndMakeVisible(slider);
-        } else if (d.kind == pb::Kind::Toggle) {
-            toggle.setToggleState(p.get(idx) >= 0.5f, juce::dontSendNotification); toggle.setColour(juce::ToggleButton::tickColourId, on); toggle.setColour(juce::ToggleButton::textColourId, text);
-            toggle.onClick = [this] { pedal.set(index, toggle.getToggleState() ? 1.f : 0.f); onChange(); }; addAndMakeVisible(toggle); label.setVisible(false); toggle.setButtonText(d.name);
-        } else {
-            auto opts = juce::StringArray::fromTokens(d.choices, "|", ""); for (int i = 0; i < opts.size(); ++i) combo.addItem(opts[i], i + 1);
-            combo.setSelectedId((int) p.get(idx) + 1, juce::dontSendNotification); combo.onChange = [this] { pedal.set(index, (float) (combo.getSelectedId() - 1)); onChange(); }; addAndMakeVisible(combo);
-        }
-    }
-    void refresh() {   // traz o valor do pedal para a tela (ao carregar o estado)
-        const auto& d = pedal.desc(index);
-        if (d.kind == pb::Kind::Continuous) slider.setValue(pedal.get(index), juce::dontSendNotification);
-        else if (d.kind == pb::Kind::Toggle) toggle.setToggleState(pedal.get(index) >= 0.5f, juce::dontSendNotification);
-        else combo.setSelectedId((int) pedal.get(index) + 1, juce::dontSendNotification);
-    }
-    void resized() override {
-        auto r = getLocalBounds(); const auto& d = pedal.desc(index);
-        if (d.kind == pb::Kind::Toggle) { toggle.setBounds(r); return; }
-        label.setBounds(r.removeFromLeft(140)); (d.kind == pb::Kind::Continuous ? static_cast<juce::Component&>(slider) : static_cast<juce::Component&>(combo)).setBounds(r.reduced(0, 2));
-    }
-    static constexpr int kHeight = 26;
-private:
-    pb::Pedal& pedal; int index; std::function<void()> onChange;
-    juce::Label label; juce::Slider slider; juce::ToggleButton toggle; juce::ComboBox combo;
-};
-
-// Um pedal na cadeia: cabecalho (nome, ON/OFF, mover) + lista rolavel de controles.
-class PedalStrip : public juce::Component {
-public:
-    PedalStrip(pb::Pedal& p, std::function<void()> changed) : pedal(p) {
-        title.setText(p.name(), juce::dontSendNotification); title.setFont(juce::FontOptions(22.f, juce::Font::bold)); title.setColour(juce::Label::textColourId, text); addAndMakeVisible(title);
-        power.setClickingTogglesState(true); power.setToggleState(!p.bypass.load(), juce::dontSendNotification); power.setColour(juce::TextButton::buttonOnColourId, on.darker(0.3f)); power.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff4a2a2a));
-        power.onClick = [this] { pedal.bypass.store(!power.getToggleState()); updatePower(); }; addAndMakeVisible(power); updatePower();
-        addAndMakeVisible(left); addAndMakeVisible(right); left.setButtonText("<"); right.setButtonText(">");
-        for (int i = 0; i < p.numParams(); ++i) { rows.push_back(std::make_unique<ParamRow>(p, i, changed)); content.addAndMakeVisible(*rows.back()); }
-        content.setSize(300, (int) rows.size() * ParamRow::kHeight + 8); view.setViewedComponent(&content, false); view.setScrollBarsShown(true, false); addAndMakeVisible(view);
-    }
-    void refresh() { power.setToggleState(!pedal.bypass.load(), juce::dontSendNotification); updatePower(); for (auto& r : rows) r->refresh(); }
-    void paint(juce::Graphics& g) override { g.setColour(panel); g.fillRoundedRectangle(getLocalBounds().toFloat(), 8.f); g.setColour(power.getToggleState() ? on.withAlpha(0.8f) : edge); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 8.f, 2.f); }
-    void resized() override {
-        auto r = getLocalBounds().reduced(10); auto head = r.removeFromTop(34);
-        right.setBounds(head.removeFromRight(30)); head.removeFromRight(4); left.setBounds(head.removeFromRight(30)); head.removeFromRight(8); power.setBounds(head.removeFromRight(64)); title.setBounds(head);
-        r.removeFromTop(8); view.setBounds(r); content.setSize(std::max(200, r.getWidth() - view.getScrollBarThickness()), content.getHeight());
-        int y = 4; for (auto& row : rows) { row->setBounds(4, y, content.getWidth() - 8, ParamRow::kHeight); y += ParamRow::kHeight; }
-    }
-    std::function<void()> onLeft, onRight;
-    juce::TextButton left, right;
-private:
-    void updatePower() { power.setButtonText(power.getToggleState() ? "ON" : "OFF"); repaint(); }
-    pb::Pedal& pedal; juce::Label title; juce::TextButton power; juce::Viewport view; juce::Component content; std::vector<std::unique_ptr<ParamRow>> rows;
-};
-} // namespace pbui
-
-class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::MidiInputCallback {
+class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::MidiInputCallback, public juce::TooltipClient {
 public:
     MainComponent() {
-        board.add(std::make_unique<pb::SustainPedal>()); board.add(std::make_unique<pb::ValoriaPedal>());
-        board.pedal(1).bypass = true;                                         // VALORIA entra desligado por seguranca; o SUSTAIN ja entra ligado
-        for (int i = 0; i < board.size(); ++i) {
-            strips.push_back(std::make_unique<pbui::PedalStrip>(board.pedal(i), [] {})); auto& s = *strips.back(); addAndMakeVisible(s);
-            s.left.onClick = [this, i] { moveStrip(i, -1); }; s.right.onClick = [this, i] { moveStrip(i, +1); };
-        }
-        auto style = [this](juce::Slider& s, const juce::String& name, std::atomic<float>& target) {
-            s.setSliderStyle(juce::Slider::LinearHorizontal); s.setRange(-24.0, 24.0, 0.1); s.setValue(target.load(), juce::dontSendNotification); s.setDoubleClickReturnValue(true, 0.0);
-            s.setTextBoxStyle(juce::Slider::TextBoxRight, false, 70, 20); s.setTextValueSuffix(" dB"); s.setName(name); s.setColour(juce::Slider::thumbColourId, pbui::accent); s.setColour(juce::Slider::textBoxTextColourId, pbui::text);
-            s.onValueChange = [&s, &target] { target.store((float) s.getValue()); }; addAndMakeVisible(s); };
-        style(inSlider, "ENTRADA", board.inGainDb); style(outSlider, "SAIDA", board.outGainDb);
-        for (auto* l : { &inLabel, &outLabel }) { l->setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(*l); }
-        inLabel.setText("ENTRADA", juce::dontSendNotification); outLabel.setText("SAIDA", juce::dontSendNotification);
-        chanBox.addItem("Entrada da guitarra: canal 1", 1); chanBox.addItem("Entrada da guitarra: canal 2 (INST 2)", 2); chanBox.setSelectedId(1, juce::dontSendNotification);
-        chanBox.onChange = [this] { inputChannel.store(chanBox.getSelectedId() - 1); }; addAndMakeVisible(chanBox);
-        audioBtn.setButtonText("AUDIO / MIDI"); audioBtn.onClick = [this] { showAudioSettings(); }; addAndMakeVisible(audioBtn);
-        setSize(1180, 760);
-        loadStateFrom(dataFile("pedalboard-state.xml"));
+        skinBoard = juce::ImageCache::getFromMemory(BinaryData::PedalboardSkin_png, BinaryData::PedalboardSkin_pngSize);
+        skinLib = juce::ImageCache::getFromMemory(BinaryData::LibrarySkin_png, BinaryData::LibrarySkin_pngSize);
+        setSize(1336, 752); setWantsKeyboardFocus(false);
+        search.setMultiLine(false); search.setReturnKeyStartsNewLine(false); search.setTextToShowWhenEmpty("Buscar efeitos...", pbui::dim); search.setFont(juce::FontOptions(17.f));
+        search.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+        search.setColour(juce::TextEditor::textColourId, pbui::text); search.setColour(juce::TextEditor::highlightColourId, pbui::accent.withAlpha(0.4f)); search.setIndents(0, 6);
+        search.onTextChange = [this] { repaint(); }; addChildComponent(search);
+        tooltip = std::make_unique<juce::TooltipWindow>(this, 600);
+        loadAppState(dataFile("pedalboard-state.xml"));
+        if (board.count() == 0 && !loadedOnce) { board.insert(0, pb::findEffect("sustain")->make()); board.insert(1, pb::findEffect("valoria")->make()); board.pedal(1)->bypass = true; }   // primeira vez: SUSTAIN ligado + VALORIA desligado
         auto saved = juce::parseXML(dataFile("pedalboard-audio.xml")); setAudioChannels(2, 2, saved.get());
         if (!saved) { auto s = deviceManager.getAudioDeviceSetup(); s.bufferSize = 64; deviceManager.setAudioDeviceSetup(s, true); }
         deviceManager.addMidiInputDeviceCallback({}, this);
         for (auto& dev : juce::MidiInput::getAvailableDevices()) deviceManager.setMidiInputDeviceEnabled(dev.identifier, true);
-        layoutStrips(); startTimerHz(30);
+        resized(); startTimerHz(30);
     }
     ~MainComponent() override {
         stopTimer(); deviceManager.removeMidiInputDeviceCallback({}, this);
-        saveStateTo(dataFile("pedalboard-state.xml")); if (auto xml = deviceManager.createStateXml()) xml->writeTo(dataFile("pedalboard-audio.xml"));
+        saveAppState(dataFile("pedalboard-state.xml")); if (auto xml = deviceManager.createStateXml()) xml->writeTo(dataFile("pedalboard-audio.xml"));
         shutdownAudio();
     }
 
-    // ---- audio
+    // ---------------------------------------------------------------- audio
     void prepareToPlay(int blockSize, double sr) override {
-        board.prepare(sr, std::max(blockSize, 512));
+        const int mx = std::max(blockSize, 1024); board.prepare(sr, mx);
         if (auto* dev = deviceManager.getCurrentAudioDevice()) nIn.store(std::max(1, dev->getActiveInputChannels().countNumberOfSetBits()));
-        l.assign((size_t) std::max(blockSize, 512) * 2, 0.f); r.assign(l.size(), 0.f);
+        l.assign((size_t) mx, 0.f); r.assign((size_t) mx, 0.f);
     }
     void releaseResources() override {}
     void getNextAudioBlock(const juce::AudioSourceChannelInfo& info) override {
@@ -122,65 +59,298 @@ public:
         if ((size_t) n > l.size()) { buf->clear(info.startSample, n); return; }   // bloco maior que o previsto: silencio em vez de alocar
         const int inCh = std::clamp(inputChannel.load(), 0, std::max(0, std::min(nch, nIn.load()) - 1));   // so canais de ENTRADA ativos
         const float* in = buf->getReadPointer(inCh, info.startSample);
-        for (int i = 0; i < n; ++i) { l[(size_t) i] = r[(size_t) i] = in[i]; }
+        for (int i = 0; i < n; ++i) l[(size_t) i] = r[(size_t) i] = in[i];
         board.process(l.data(), r.data(), n);
         for (int c = 0; c < nch; ++c) { float* o = buf->getWritePointer(c, info.startSample); const float* src = (c == 1) ? r.data() : l.data(); for (int i = 0; i < n; ++i) o[i] = src[i]; }
     }
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m) override { if (m.isController()) board.midiCC(m.getControllerNumber(), m.getControllerValue()); }
 
-    // ---- estado
-    bool saveStateTo(const juce::File& f) const { auto x = pb::saveState(board); x->setAttribute("canalEntrada", inputChannel.load()); return x->writeTo(f); }
-    bool loadStateFrom(const juce::File& f) {
-        auto x = juce::parseXML(f); if (!x || !pb::loadState(board, *x)) return false;
-        const int c = juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 0)); inputChannel.store(c); chanBox.setSelectedId(c + 1, juce::dontSendNotification);
-        inSlider.setValue(board.inGainDb.load(), juce::dontSendNotification); outSlider.setValue(board.outGainDb.load(), juce::dontSendNotification);
-        for (auto& s : strips) s->refresh();
+    // ---------------------------------------------------------------- estado (cadeia atual + snapshots + canal de entrada)
+    bool saveAppState(const juce::File& f) const {
+        juce::XmlElement x("PEDALBOARD_APP"); x.setAttribute("canalEntrada", inputChannel.load()); x.setAttribute("snapAtual", currentSnap);
+        x.addChildElement(pb::saveState(board).release());
+        for (int i = 0; i < 6; ++i) if (snaps[(size_t) i].isNotEmpty()) { auto* e = x.createNewChildElement("SNAP"); e->setAttribute("n", i); e->setAttribute("estado", snaps[(size_t) i]); }
+        return x.writeTo(f);
+    }
+    bool loadAppState(const juce::File& f) {
+        auto x = juce::parseXML(f); if (!x || !x->hasTagName("PEDALBOARD_APP")) return false;
+        loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 0))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1));
+        if (auto* st = x->getChildByName("PEDALBOARD_STATE")) pb::loadState(board, *st);
+        for (auto* e : x->getChildWithTagNameIterator("SNAP")) { const int n = e->getIntAttribute("n", -1); if (n >= 0 && n < 6) snaps[(size_t) n] = e->getStringAttribute("estado"); }
         return true;
     }
+    // snapshot = estado da cadeia inteira naquele momento
+    void storeSnap(int i) { snaps[(size_t) i] = pb::saveState(board)->toString(); currentSnap = i; flash("SNAPSHOT " + juce::String(i + 1) + " GRAVADO"); }
+    void recallSnap(int i) {
+        auto x = juce::parseXML(snaps[(size_t) i]); closeEditor();
+        if (x && pb::loadState(board, *x)) { currentSnap = i; flash("SNAPSHOT " + juce::String(i + 1)); } else flash("SNAPSHOT " + juce::String(i + 1) + ": ESTADO INVALIDO");
+    }
 
-    // ---- desenho
+    // ---------------------------------------------------------------- desenho
     void paint(juce::Graphics& g) override {
-        g.fillAll(pbui::ink); g.setColour(pbui::text); g.setFont(juce::FontOptions(24.f, juce::Font::bold)); g.drawText("PEDAL BOARD", 16, 12, 260, 34, juce::Justification::centredLeft);
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(13.f)); g.drawText("guitarra  >  " + chainText() + "  >  saida", 16, 46, 760, 20, juce::Justification::centredLeft);
-        meter(g, { 330.f, 20.f, 240.f, 10.f }, board.inPeak.load()); meter(g, { 330.f, 36.f, 240.f, 10.f }, board.outPeak.load());
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(12.f)); g.drawText("entrada", 580, 15, 80, 20, juce::Justification::centredLeft); g.drawText("saida", 580, 31, 80, 20, juce::Justification::centredLeft);
-        if (!status.isEmpty()) { g.setColour(pbui::accent); g.drawText(status, 16, getHeight() - 24, getWidth() - 32, 20, juce::Justification::centredLeft); }
+        g.fillAll(pbui::ink); g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f);
+        g.drawImage(page == 0 ? skinBoard : skinLib, skinBounds);
+        juce::Graphics::ScopedSaveState st(g); g.addTransform(skinTransform());
+        paintLeftList(g);
+        for (int i : { 2, 3 }) { g.setColour(juce::Colours::black.withAlpha(0.55f)); g.fillRoundedRectangle(pbui::kNav[i], 14.f); }   // PRESETS e SETLISTS: ainda nao existem
+        if (page == 0) paintBoardPage(g); else paintLibraryPage(g);
+        if (statusUntil > juce::Time::getMillisecondCounter()) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(20.f)); if (page == 0) g.drawText(status, 700, 142, 520, 30, juce::Justification::centredRight); else g.drawText(status, 390, 806, 1230, 28, juce::Justification::centredLeft); }
+    }
+    void paintOverChildren(juce::Graphics& g) override {
+        if (dragSlot >= 0 && dragging && board.pedal(dragSlot)) {   // pedal sendo arrastado
+            juce::Graphics::ScopedSaveState st(g); g.addTransform(skinTransform());
+            const auto pos = toSkin(dragPos); const auto* e = pb::findEffect(board.pedal(dragSlot)->id());
+            if (e) { g.setOpacity(0.85f); drawCard(g, { pos.x - 75, pos.y - 116, 150, 232 }, *e, !board.pedal(dragSlot)->bypass.load()); }
+        }
     }
     void resized() override {
-        auto r = getLocalBounds().reduced(12); auto top = r.removeFromTop(78); r.removeFromTop(6);
-        const int R = top.getRight(), x0 = R - 420;
-        audioBtn.setBounds(R - 130, 12, 130, 28); chanBox.setBounds(x0, 12, 280, 28);
-        inLabel.setBounds(x0, 46, 66, 24); inSlider.setBounds(x0 + 66, 46, 150, 24); outLabel.setBounds(x0 + 226, 46, 50, 24); outSlider.setBounds(x0 + 276, 46, 144, 24);
-        stripArea = r.withTrimmedBottom(24); layoutStrips();
+        const float scale = std::min(getWidth() / 1672.f, getHeight() / 941.f);
+        skinBounds = { (getWidth() - 1672 * scale) / 2, (getHeight() - 941 * scale) / 2, 1672 * scale, 941 * scale };
+        search.setBounds(map({ 418, 131, 430, 33 })); search.setVisible(page == 1 && !editor);
+        if (editor) editor->setBounds(map({ 362, 140, 1270, 590 }));
+        if (setup) setup->setBounds(map({ 362, 140, 1270, 700 }));
     }
-    void layoutStrips() {
-        const auto ord = board.order(); const int n = std::max(1, (int) ord.size()); const int gap = 12; const int w = (stripArea.getWidth() - gap * (n - 1)) / n;
-        for (int pos = 0; pos < (int) ord.size(); ++pos) { auto& s = *strips[(size_t) ord[(size_t) pos]]; s.setBounds(stripArea.getX() + pos * (w + gap), stripArea.getY(), w, stripArea.getHeight());
-            s.left.setEnabled(pos > 0); s.right.setEnabled(pos < (int) ord.size() - 1); }
-        repaint();
+    juce::String getTooltip() override {
+        const auto p = toSkin(lastMouse);
+        if (pbui::kNav[2].contains(p) || pbui::kNav[3].contains(p)) return "Em breve";
+        if (pbui::kNav[4].contains(p)) return "Audio, MIDI e entrada da guitarra";
+        if (page == 0) {
+            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p)) return board.pedal(i) ? "Clique: editar | LED/pedal: liga/desliga | arraste: mudar de lugar | botao direito: menu" : "Slot vazio: clique para escolher um efeito";
+            for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) return snaps[(size_t) i].isEmpty() ? "Snapshot vazio: clique para gravar a cadeia atual aqui" : "Clique: chama este snapshot | Ctrl/botao direito: regrava com a cadeia atual";
+            if (pbui::kKnob.contains(p)) return "Volume de saida (arraste; duplo clique = 0 dB)";
+        }
+        return {};
     }
 
+    // ---------------------------------------------------------------- mouse
+    void mouseMove(const juce::MouseEvent& e) override { lastMouse = e.getPosition(); }
+    void mouseDown(const juce::MouseEvent& e) override {
+        lastMouse = e.getPosition(); dragSlot = -1; dragging = false; knobDrag = false; if (editor || setup) return;
+        const auto p = toSkin(e.getPosition());
+        if (page == 0) {
+            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p) && board.pedal(i)) { dragSlot = i; dragStart = e.getPosition(); return; }
+            if (pbui::kKnob.getCentre().getDistanceFrom(p) < 50.f) { knobDrag = true; knobStartDb = board.outGainDb.load(); knobStartY = e.getPosition().y;
+                if (e.getNumberOfClicks() >= 2) { board.outGainDb.store(0.f); knobStartDb = 0.f; } }
+        }
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        lastMouse = e.getPosition();
+        if (knobDrag) { const float db = std::clamp(knobStartDb + (float) (knobStartY - e.getPosition().y) * 0.25f, -24.f, 24.f); board.outGainDb.store(std::round(db * 10.f) / 10.f); flash("SAIDA " + juce::String(board.outGainDb.load(), 1) + " dB", 800); repaint(); return; }
+        if (dragSlot >= 0) { dragPos = e.getPosition(); if (!dragging && e.getPosition().getDistanceFrom(dragStart) > 8) dragging = true; if (dragging) repaint(); }
+    }
+    void mouseUp(const juce::MouseEvent& e) override {
+        const auto p = toSkin(e.getPosition()); lastMouse = e.getPosition();
+        if (knobDrag) { knobDrag = false; return; }
+        if (editor || setup) return;
+        if (dragSlot >= 0) { const int from = dragSlot; const bool wasDrag = dragging; dragSlot = -1; dragging = false; repaint();
+            if (wasDrag) { for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p) && i != from) { board.swapSlots(from, i); return; } return; }
+            if (e.mods.isPopupMenu()) { slotMenu(from); return; }
+            if (p.y > pbui::kSlotRect[from].getY() + 160.f) toggleBypass(from); else openEditor(from);
+            return; }
+        for (int i = 0; i < 5; ++i) if (pbui::kNav[i].contains(p)) { navClick(i); return; }
+        if (hitRowIndex(p) >= -1 && hitRowIndex(p) != -2) { setCategory(hitRowIndex(p)); return; }
+        if (page == 0) {
+            for (int i = 0; i < 6; ++i) { if (!pbui::kSlotRect[i].contains(p)) continue;
+                if (!board.pedal(i)) { pendingSlot = i; category = -1; page = 1; flash("ESCOLHA UM EFEITO PARA O SLOT " + juce::String(i + 1)); pageChanged(); } return; }
+            for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) { if (e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown() || snaps[(size_t) i].isEmpty()) storeSnap(i); else recallSnap(i); repaint(); return; }
+            if (pbui::kAddBtn.contains(p)) { pendingSlot = -1; page = 1; pageChanged(); return; }
+        } else {
+            const auto infos = visibleEffects();
+            for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(p)) { addEffect(*infos[k]); return; }
+        }
+    }
+    void mouseDoubleClick(const juce::MouseEvent&) override {}
+    void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
+
 private:
-    void moveStrip(int pedalIdx, int dir) {
-        const auto ord = board.order(); int pos = (int) (std::find(ord.begin(), ord.end(), pedalIdx) - ord.begin());
-        if (dir < 0) board.moveEarlier(pos); else board.moveLater(pos);
-        layoutStrips();
+    // ---- geometria
+    juce::AffineTransform skinTransform() const { const float s = skinBounds.getWidth() / 1672.f; return juce::AffineTransform::scale(s).translated(skinBounds.getX(), skinBounds.getY()); }
+    juce::Point<float> toSkin(juce::Point<int> p) const { const float s = skinBounds.getWidth() / 1672.f; return { ((float) p.x - skinBounds.getX()) / s, ((float) p.y - skinBounds.getY()) / s }; }
+    juce::Rectangle<int> map(pbui::R r) const { const float s = skinBounds.getWidth() / 1672.f; return juce::Rectangle<float>(skinBounds.getX() + r.getX() * s, skinBounds.getY() + r.getY() * s, r.getWidth() * s, r.getHeight() * s).toNearestInt(); }
+    // cor media das bordas de um retangulo da imagem (para "apagar" o que estava desenhado)
+    juce::Colour sample(const juce::Image& im, pbui::R r) const {
+        auto px = [&](float x, float y) { return im.getPixelAt(juce::jlimit(0, im.getWidth() - 1, (int) x), juce::jlimit(0, im.getHeight() - 1, (int) y)); };
+        const auto a = px(r.getX() - 3, r.getCentreY()), b = px(r.getRight() + 3, r.getCentreY()), c = px(r.getCentreX(), r.getY() - 3), d = px(r.getCentreX(), r.getBottom() + 3);
+        return juce::Colour((juce::uint8) ((a.getRed() + b.getRed() + c.getRed() + d.getRed()) / 4), (juce::uint8) ((a.getGreen() + b.getGreen() + c.getGreen() + d.getGreen()) / 4), (juce::uint8) ((a.getBlue() + b.getBlue() + c.getBlue() + d.getBlue()) / 4));
     }
-    juce::String chainText() const { juce::StringArray a; for (int i : board.order()) a.add(board.pedal(i).bypass.load() ? juce::String("(") + board.pedal(i).name() + ")" : juce::String(board.pedal(i).name())); return a.joinIntoString("  >  "); }
-    static void meter(juce::Graphics& g, juce::Rectangle<float> b, float peak) {
-        g.setColour(pbui::panel); g.fillRoundedRectangle(b, 3.f); const float db = juce::Decibels::gainToDecibels(peak, -60.f); const float f = juce::jlimit(0.f, 1.f, (db + 60.f) / 60.f);
-        g.setColour(db > -1.f ? juce::Colours::red : (db > -12.f ? pbui::accent : pbui::on)); g.fillRoundedRectangle(b.withWidth(b.getWidth() * f), 3.f);
+    void cover(juce::Graphics& g, pbui::R r) { g.setColour(sample(page == 0 ? skinBoard : skinLib, r)); g.fillRect(r); }
+    int hitRowIndex(juce::Point<float> p) const {   // -1 = ALL, 0..11 = categoria, -2 = nenhuma
+        if (p.x < 40 || p.x > 312) return -2;
+        for (int i = 0; i < 13; ++i) if (std::abs(p.y - pbui::kRowY[i]) < 23.f) return i - 1;
+        return -2;
     }
-    void timerCallback() override { repaint(320, 12, 360, 40); repaint(0, getHeight() - 24, getWidth(), 24); }
-    void showAudioSettings() {
-        auto* sel = new juce::AudioDeviceSelectorComponent(deviceManager, 0, 2, 0, 2, true, false, true, false); sel->setSize(620, 460);
-        juce::DialogWindow::LaunchOptions o; o.content.setOwned(sel); o.dialogTitle = "Audio e MIDI"; o.componentToCentreAround = this; o.dialogBackgroundColour = pbui::ink; o.escapeKeyTriggersCloseButton = true; o.useNativeTitleBar = true; o.resizable = false; o.launchAsync();
+    int countIn(int cat) const { int n = 0; for (auto& e : pb::effects()) if (cat < 0 || (int) e.category == cat) ++n; return n; }
+    std::vector<const pb::EffectInfo*> visibleEffects() const {
+        std::vector<const pb::EffectInfo*> v; const auto q = search.getText().trim();
+        for (auto& e : pb::effects()) { if (category >= 0 && (int) e.category != category) continue; if (q.isNotEmpty() && !juce::String(e.name).containsIgnoreCase(q) && !juce::String(e.subtitle).containsIgnoreCase(q)) continue; v.push_back(&e); }
+        std::sort(v.begin(), v.end(), [](auto* a, auto* b) { return juce::String(a->name).compareIgnoreCase(b->name) < 0; });
+        return v;
     }
+    static pbui::R cardRect(int k) { const int col = k % 8, row = k / 8; return { 392.f + (float) col * 153.f, 204.f + (float) row * 250.f, 135.f, 212.f }; }
+
+    // ---- paginas
+    void paintLeftList(juce::Graphics& g) {
+        const juce::Colour rowBg = juce::Colour(0xff0d0f11);
+        for (int i = 0; i < 13; ++i) {   // contagens reais no lugar das da arte original
+            const float y = pbui::kRowY[i]; const int cat = i - 1; const bool sel = cat == category;
+            if (i == 0 && !sel) {   // linha ALL EFFECTS sem destaque: redesenha (a arte original a traz destacada)
+                g.setColour(rowBg); g.fillRect(pbui::R(34, y - 27, 284, 54)); drawGridIcon(g, 70.f, y);
+                g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.05f)); g.drawText("ALL EFFECTS", 113, (int) y - 14, 160, 28, juce::Justification::centredLeft);
+                g.drawText("(" + juce::String(countIn(-1)) + ")", 240, (int) y - 14, 58, 28, juce::Justification::centredRight);
+            } else {
+                if (i == 0) { g.setColour(juce::Colour(0xff1c1005)); g.fillRect(pbui::R(232, y - 17, 72, 34)); } else cover(g, { 252, y - 15, 56, 30 });
+                g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(20.f));
+                g.drawText(i == 0 ? "(" + juce::String(countIn(-1)) + ")" : "(" + juce::String(countIn(cat)) + ")", 240, (int) y - 14, 58, 28, juce::Justification::centredRight);
+            }
+            if (sel && i > 0) { for (int k = 0; k < 4; ++k) { g.setColour(pbui::orange.withAlpha(0.16f - 0.03f * (float) k)); g.drawRoundedRectangle(pbui::R(40, y - 24, 272, 48).expanded((float) k * 1.5f), 10.f, 3.f); }
+                g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(40, y - 24, 272, 48), 10.f, 2.f); }
+        }
+    }
+    static void drawGridIcon(juce::Graphics& g, float cx, float cy) { g.setColour(pbui::text); for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) g.drawRoundedRectangle(cx - 14 + (float) a * 16, cy - 14 + (float) b * 16, 12, 12, 2.f, 2.f); }
+
+    void paintBoardPage(juce::Graphics& g) {
+        cover(g, { 1330, 140, 300, 34 }); g.setColour(pbui::text); g.setFont(juce::FontOptions(19.f).withKerningFactor(0.08f));
+        g.drawText(juce::String(board.count()) + " EFFECTS  \xc2\xb7  6 SLOTS", 1230, 140, 396, 34, juce::Justification::centredRight);
+        for (int i = 0; i < 6; ++i) {
+            const auto r = pbui::kSlotRect[i];
+            if (dragging && dragSlot >= 0 && pbui::kSlotRect[i].contains(toSkin(dragPos)) && i != dragSlot) { g.setColour(pbui::orange.withAlpha(0.25f)); g.fillRoundedRectangle(r.expanded(4), 12.f); }
+            if (auto* p = board.pedal(i)) { if (dragging && dragSlot == i) continue;
+                if (const auto* e = pb::findEffect(p->id())) drawCard(g, r, *e, !p->bypass.load()); }
+        }
+        // medidores de entrada/saida sob IN e OUT
+        meterBar(g, { 366, 468, 52, 7 }, board.inPeak.load()); meterBar(g, { 1583, 468, 52, 7 }, board.outPeak.load());
+        // snapshots
+        for (int i = 0; i < 6; ++i) {
+            const auto r = pbui::kSnapRect[i]; g.setColour(juce::Colour(0xff0a0c0d)); g.fillRoundedRectangle(r.expanded(5.f), 16.f); g.setColour(juce::Colour(0xff0e1012)); g.fillRoundedRectangle(r.reduced(1.f), 12.f);
+            const bool cur = i == currentSnap, has = snaps[(size_t) i].isNotEmpty();
+            g.setColour(cur ? pbui::orange : (has ? pbui::silver.withAlpha(0.55f) : juce::Colour(0xff4a4d50))); g.drawRoundedRectangle(r.reduced(1.5f), 12.f, cur ? 3.f : 1.6f);
+            if (cur) { g.setColour(pbui::orange.withAlpha(0.18f)); g.fillRoundedRectangle(r.reduced(3.f), 11.f); }
+            g.setColour(cur ? pbui::orange : (has ? pbui::text : pbui::dim)); g.setFont(juce::FontOptions(34.f)); g.drawText(juce::String(i + 1), r, juce::Justification::centred);
+        }
+        // estado do audio, CPU e botao de saida
+        g.setColour(juce::Colour(0xff0f0f10)); g.fillRect(pbui::R(1364, 812, 156, 62));
+        auto* dev = deviceManager.getCurrentAudioDevice(); const bool run = dev != nullptr;
+        g.setColour(run ? juce::Colour(0xff17d9b0) : juce::Colours::red); g.fillEllipse(1371, 828, 18, 18);
+        g.setColour(pbui::text); g.setFont(juce::FontOptions(21.f)); g.drawText(run ? juce::String(juce::roundToInt(board.getSampleRate() / 1000.0 * 10.0) / 10.0, board.getSampleRate() == std::floor(board.getSampleRate() / 1000.0) * 1000.0 ? 0 : 1) + " kHz" : "SEM AUDIO", 1408, 812, 120, 28, juce::Justification::centredLeft);
+        g.drawText("CPU " + juce::String(juce::roundToInt(deviceManager.getCpuUsage() * 100.0)) + "%", 1408, 842, 120, 28, juce::Justification::centredLeft);
+        drawKnob(g);
+    }
+    void drawKnob(juce::Graphics& g) {
+        const auto c = pbui::kKnob.getCentre(); const float db = board.outGainDb.load();
+        g.setColour(juce::Colour(0xff0c0d0e)); g.fillEllipse(c.x - 50, c.y - 50, 100, 100);
+        g.setColour(pbui::orange.withAlpha(0.25f)); g.drawEllipse(c.x - 47, c.y - 47, 94, 94, 7.f); g.setColour(pbui::orange); g.drawEllipse(c.x - 46, c.y - 46, 92, 92, 4.f);
+        juce::ColourGradient grad(juce::Colour(0xffa9a7a2), c.x - 20, c.y - 24, juce::Colour(0xff2a2b2d), c.x + 24, c.y + 28, false); g.setGradientFill(grad); g.fillEllipse(c.x - 33, c.y - 33, 66, 66);
+        const float ang = juce::degreesToRadians(db / 24.f * 135.f); g.setColour(pbui::orange); juce::Path tick; tick.addRoundedRectangle(-2.5f, -30.f, 5.f, 18.f, 2.f); g.fillPath(tick, juce::AffineTransform::rotation(ang).translated(c.x, c.y));
+    }
+    static void meterBar(juce::Graphics& g, pbui::R b, float peak) {
+        g.setColour(juce::Colour(0xff15181a)); g.fillRoundedRectangle(b, 3.f); const float db = juce::Decibels::gainToDecibels(peak, -60.f), f = juce::jlimit(0.f, 1.f, (db + 60.f) / 60.f);
+        g.setColour(db > -1.f ? juce::Colours::red : (db > -12.f ? pbui::orange : pbui::on)); g.fillRoundedRectangle(b.withWidth(b.getWidth() * f), 3.f);
+    }
+    void paintLibraryPage(juce::Graphics& g) {
+        g.setColour(pbui::panelBg); g.fillRect(pbui::kGrid);                                    // apaga os 40 encaixes vazios da arte
+        cover(g, { 424, 137, 330, 24 });                                                         // texto "Search effects..." da arte (o campo real fica por cima)
+        const auto infos = visibleEffects();
+        for (size_t k = 0; k < infos.size(); ++k) drawCard(g, cardRect((int) k), *infos[k], true, true);
+        if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(22.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? "Nenhum efeito aqui ainda." : "Nenhum efeito.", pbui::kGrid.withTrimmedTop(120), juce::Justification::centredTop); }
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + " efeito(s). Os efeitos novos entram aqui conforme forem criados.  Clique num efeito para colocar na cadeia  (" + juce::String(board.count()) + "/6).", 390, 840, 1230, 26, juce::Justification::centredLeft);
+    }
+
+    // Cartao de um pedal (biblioteca e slots): arte procedural no estilo da interface; LED aceso = ligado.
+    void drawCard(juce::Graphics& g, pbui::R r, const pb::EffectInfo& e, bool lit, bool library = false) {
+        const auto tc = pbui::tint(e.category); const float cr = 14.f;
+        juce::ColourGradient body(tc.darker(0.85f).brighter(0.12f), r.getX(), r.getY(), juce::Colour(0xff0c0d0e), r.getRight(), r.getBottom(), false);
+        g.setGradientFill(body); g.fillRoundedRectangle(r, cr);
+        g.setColour(pbui::silver.withAlpha(0.65f)); g.drawRoundedRectangle(r.reduced(1.5f), cr, 3.f); g.setColour(tc.withAlpha(0.8f)); g.drawRoundedRectangle(r.reduced(6.f), cr - 4.f, 1.2f);
+        for (auto pt : { r.getTopLeft() + juce::Point<float>(14, 14), r.getTopRight() + juce::Point<float>(-14, 14), r.getBottomLeft() + juce::Point<float>(14, -14), r.getBottomRight() + juce::Point<float>(-14, -14) }) { g.setColour(pbui::silver.withAlpha(0.7f)); g.fillEllipse(pt.x - 4, pt.y - 4, 8, 8); }
+        g.setColour(tc.brighter(0.4f)); g.setFont(juce::FontOptions(r.getWidth() * 0.075f).withKerningFactor(0.12f)); g.drawText("ED AUDIO", r.withTrimmedTop(17.f).removeFromTop(16.f), juce::Justification::centred);
+        g.setColour(pbui::text); g.setFont(juce::FontOptions(r.getWidth() * 0.125f, juce::Font::bold)); g.drawText(e.name, r.withTrimmedTop(34.f).removeFromTop(24.f), juce::Justification::centred);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(r.getWidth() * 0.062f)); g.drawFittedText(e.subtitle, r.reduced(10, 0).withTrimmedTop(58.f).removeFromTop(26.f).toNearestInt(), juce::Justification::centredTop, 2, 0.8f);
+        // janela da arte (tubo para dinamica, onda para distorcao)
+        const auto art = pbui::R(r.getX() + 22, r.getY() + 88, r.getWidth() - 44, r.getHeight() * 0.30f);
+        g.setColour(juce::Colour(0xff08090a)); g.fillRoundedRectangle(art, 8.f); g.setColour(tc.withAlpha(0.5f)); g.drawRoundedRectangle(art, 8.f, 1.2f);
+        if (e.category == pb::Category::Dynamics) {
+            const auto c = art.getCentre(); juce::Path tube; tube.addRoundedRectangle(c.x - 17, art.getY() + 8, 34, art.getHeight() - 16, 14.f);
+            g.setColour(tc.withAlpha(lit ? 0.9f : 0.3f)); g.fillPath(tube); g.setColour(pbui::silver.withAlpha(0.5f)); g.strokePath(tube, juce::PathStrokeType(1.5f));
+        } else {
+            juce::Path wave; const float cx0 = art.getX() + 8, w = art.getWidth() - 16, cy = art.getCentreY(); wave.startNewSubPath(cx0, cy);
+            for (int i = 1; i <= 40; ++i) { const float t = (float) i / 40.f; const float amp = (art.getHeight() * 0.36f) * std::sin(t * 6.2832f * 3.f) * std::min(1.f, 4.f * t) ; wave.lineTo(cx0 + t * w, cy - std::max(-1.f, std::min(1.f, amp / (art.getHeight() * 0.22f))) * art.getHeight() * 0.3f); }
+            g.setColour(tc.withAlpha(lit ? 1.f : 0.35f)); g.strokePath(wave, juce::PathStrokeType(2.2f));
+        }
+        const float ky = r.getY() + r.getHeight() * 0.62f;   // dois knobs
+        for (int k = 0; k < 2; ++k) { const float kx = r.getX() + r.getWidth() * (0.3f + 0.4f * (float) k); juce::ColourGradient kg(juce::Colour(0xff9a9893), kx - 6, ky - 8, juce::Colour(0xff1c1d1f), kx + 8, ky + 10, false); g.setGradientFill(kg); g.fillEllipse(kx - 14, ky - 14, 28, 28);
+            g.setColour(juce::Colours::black.withAlpha(0.6f)); g.drawEllipse(kx - 14, ky - 14, 28, 28, 1.5f); g.setColour(pbui::silver); g.drawLine(kx, ky, kx + (k ? 6.f : -5.f), ky - 11.f, 2.f); }
+        const float ly = r.getY() + r.getHeight() * 0.77f;   // LED
+        g.setColour(lit ? juce::Colour(0xffff4a2a) : juce::Colour(0xff3a1c18)); g.fillEllipse(r.getCentreX() - 6, ly - 6, 12, 12);
+        if (lit) { g.setColour(juce::Colour(0xffff4a2a).withAlpha(0.3f)); g.fillEllipse(r.getCentreX() - 11, ly - 11, 22, 22); }
+        const float fy = r.getY() + r.getHeight() * 0.88f;   // pedal de pe
+        juce::ColourGradient fg(juce::Colour(0xffb6b4ae), r.getCentreX() - 8, fy - 12, juce::Colour(0xff222325), r.getCentreX() + 10, fy + 14, false); g.setGradientFill(fg); g.fillEllipse(r.getCentreX() - 17, fy - 17, 34, 34);
+        g.setColour(juce::Colours::black.withAlpha(0.6f)); g.drawEllipse(r.getCentreX() - 17, fy - 17, 34, 34, 1.5f);
+        if (library) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(14.f).withKerningFactor(0.1f)); g.drawText("+ ADICIONAR", r.withTrimmedTop(r.getHeight() - 8).translated(0, 14), juce::Justification::centred); }
+    }
+
+    // ---- acoes
+    void navClick(int i) {
+        if (i == 0) { page = 0; pageChanged(); } else if (i == 1) { pendingSlot = -1; page = 1; pageChanged(); }
+        else if (i == 4) openSetup(); else flash("EM BREVE");
+    }
+    void pageChanged() { closeEditor(); search.setVisible(page == 1); repaint(); }
+    void setCategory(int c) { category = c; if (page == 0) { page = 1; pendingSlot = -1; } pageChanged(); }
+    void addEffect(const pb::EffectInfo& e) {
+        int slot = -1; auto p = e.make();
+        if (pendingSlot >= 0 && !board.pedal(pendingSlot)) { if (board.insert(pendingSlot, std::move(p))) slot = pendingSlot; } else slot = board.insertFirstFree(std::move(p));
+        if (slot < 0) { flash("CADEIA CHEIA (6 EFEITOS). REMOVA UM NO PEDALBOARD."); return; }
+        const bool fromSlot = pendingSlot >= 0; pendingSlot = -1; flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1));
+        if (fromSlot) { page = 0; pageChanged(); } else repaint();
+    }
+    void toggleBypass(int slot) { if (auto* p = board.pedal(slot)) { p->bypass.store(!p->bypass.load()); flash(juce::String(p->name()) + (p->bypass.load() ? " DESLIGADO" : " LIGADO"), 1200); repaint(); } }
+    void removeSlot(int slot) { closeEditor(); auto p = board.remove(slot); if (p) flash(juce::String(p->name()) + " REMOVIDO"); p.reset(); repaint(); }
+    void slotMenu(int slot) {
+        juce::PopupMenu m; auto* p = board.pedal(slot); if (!p) return;
+        m.addItem(1, "Editar"); m.addItem(2, p->bypass.load() ? "Ligar" : "Desligar"); m.addSeparator(); m.addItem(3, "Mover para a esquerda", slot > 0); m.addItem(4, "Mover para a direita", slot < 5); m.addSeparator(); m.addItem(5, "Remover da cadeia");
+        m.showMenuAsync(juce::PopupMenu::Options(), [this, slot](int id) { if (id == 1) openEditor(slot); else if (id == 2) toggleBypass(slot); else if (id == 3) { board.swapSlots(slot, slot - 1); repaint(); } else if (id == 4) { board.swapSlots(slot, slot + 1); repaint(); } else if (id == 5) removeSlot(slot); });
+    }
+    void openEditor(int slot) {
+        auto* p = board.pedal(slot); if (!p) return; closeEditor();
+        editor = std::make_unique<pbui::PedalEditor>(*p, juce::String(p->name()) + "  \xc2\xb7  SLOT " + juce::String(slot + 1), [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); });
+        addAndMakeVisible(*editor); resized(); search.setVisible(false);
+    }
+    void closeEditor() { if (editor) { removeChildComponent(editor.get()); editor.reset(); } if (setup) { removeChildComponent(setup.get()); setup.reset(); } search.setVisible(page == 1); repaint(); }
+    void openSetup() {   // audio, MIDI e canal da guitarra, no mesmo painel sobre a cadeia
+        closeEditor(); setup = std::make_unique<SetupPanel>(*this); addAndMakeVisible(*setup); resized(); search.setVisible(false);
+    }
+    void flash(const juce::String& s, int ms = 2600) { status = s; statusUntil = juce::Time::getMillisecondCounter() + (juce::uint32) ms; repaint(); }
+    void timerCallback() override { repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
+
+    // Painel de ajustes: interface de audio/MIDI, canal de entrada da guitarra e ganho de entrada.
+    class SetupPanel : public juce::Component {
+    public:
+        explicit SetupPanel(MainComponent& o) : owner(o), selector(o.deviceManager, 0, 2, 0, 2, true, false, true, false) {
+            addAndMakeVisible(selector);
+            chan.addItem("Entrada da guitarra: canal 1", 1); chan.addItem("Entrada da guitarra: canal 2 (INST 2)", 2); chan.setSelectedId(o.inputChannel.load() + 1, juce::dontSendNotification);
+            chan.onChange = [this] { owner.inputChannel.store(chan.getSelectedId() - 1); }; addAndMakeVisible(chan);
+            gain.setSliderStyle(juce::Slider::LinearHorizontal); gain.setRange(-24.0, 24.0, 0.1); gain.setValue(o.board.inGainDb.load(), juce::dontSendNotification); gain.setDoubleClickReturnValue(true, 0.0); gain.setTextValueSuffix(" dB");
+            gain.setTextBoxStyle(juce::Slider::TextBoxRight, false, 80, 22); gain.onValueChange = [this] { owner.board.inGainDb.store((float) gain.getValue()); }; addAndMakeVisible(gain);
+            gl.setText("Ganho de entrada", juce::dontSendNotification); gl.setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(gl);
+            close.setButtonText("FECHAR"); close.onClick = [this] { juce::MessageManager::callAsync([o = &owner] { o->closeEditor(); }); }; addAndMakeVisible(close);
+        }
+        void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff101213)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
+            g.setColour(pbui::text); g.setFont(juce::FontOptions(24.f, juce::Font::bold)); g.drawText("SETUP  \xc2\xb7  AUDIO E MIDI", 20, 14, 600, 36, juce::Justification::centredLeft); }
+        void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); r.removeFromTop(8);
+            auto row = r.removeFromTop(34); chan.setBounds(row.removeFromLeft(380)); row.removeFromLeft(20); gl.setBounds(row.removeFromLeft(140)); gain.setBounds(row.removeFromLeft(320)); r.removeFromTop(12); selector.setBounds(r); }
+    private:
+        MainComponent& owner; juce::AudioDeviceSelectorComponent selector; juce::ComboBox chan; juce::Slider gain; juce::Label gl; juce::TextButton close;
+    };
+
     static juce::File dataFile(const char* name) { auto d = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("PEDALBOARD"); d.createDirectory(); return d.getChildFile(name); }
 
     pb::Board board;
-    std::vector<std::unique_ptr<pbui::PedalStrip>> strips;
-    juce::Slider inSlider, outSlider; juce::Label inLabel, outLabel; juce::ComboBox chanBox; juce::TextButton audioBtn;
-    juce::Rectangle<int> stripArea; juce::String status;
+    juce::Image skinBoard, skinLib; juce::Rectangle<float> skinBounds;
+    juce::TextEditor search; std::unique_ptr<juce::TooltipWindow> tooltip;
+    std::unique_ptr<pbui::PedalEditor> editor; std::unique_ptr<SetupPanel> setup;
+    int page = 0, category = -1, pendingSlot = -1, currentSnap = -1; bool loadedOnce = false;
+    std::array<juce::String, 6> snaps;
+    juce::String status; juce::uint32 statusUntil = 0;
+    int dragSlot = -1; bool dragging = false, knobDrag = false; juce::Point<int> dragStart, dragPos, lastMouse; float knobStartDb = 0.f; int knobStartY = 0;
     std::vector<float> l, r; std::atomic<int> inputChannel{0}, nIn{2};
+    friend class SetupPanel;
 };
