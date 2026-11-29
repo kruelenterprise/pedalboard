@@ -5,7 +5,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Board/Board.h"
-#include "Board/Effects.h"
+#include "Board/PluginHost.h"
 #include "Board/State.h"
 #include "Editor.h"
 #include "BinaryData.h"
@@ -32,8 +32,9 @@ public:
         search.setColour(juce::TextEditor::textColourId, pbui::text); search.setColour(juce::TextEditor::highlightColourId, pbui::accent.withAlpha(0.4f)); search.setIndents(0, 6);
         search.onTextChange = [this] { repaint(); }; addChildComponent(search);
         tooltip = std::make_unique<juce::TooltipWindow>(this, 600);
+        external.loadAll();                                                    // efeitos adicionados antes (VST3/AU) voltam para a biblioteca
         loadAppState(dataFile("pedalboard-state.xml"));
-        if (board.count() == 0 && !loadedOnce) { board.insert(0, pb::findEffect("sustain")->make()); board.insert(1, pb::findEffect("valoria")->make()); board.pedal(1)->bypass = true; }   // primeira vez: SUSTAIN ligado + VALORIA desligado
+        if (board.count() == 0 && !loadedOnce) { board.insert(0, pb::findEffect("sustain")->make()); board.insert(1, pb::findEffect("valoria")->make()); }   // primeira vez: SUSTAIN e VALORIA ligados, para teste
         auto saved = juce::parseXML(dataFile("pedalboard-audio.xml")); setAudioChannels(2, 2, saved.get());
         if (!saved) { auto s = deviceManager.getAudioDeviceSetup(); s.bufferSize = 64; deviceManager.setAudioDeviceSetup(s, true); }
         deviceManager.addMidiInputDeviceCallback({}, this);
@@ -48,7 +49,7 @@ public:
 
     // ---------------------------------------------------------------- audio
     void prepareToPlay(int blockSize, double sr) override {
-        const int mx = std::max(blockSize, 1024); board.prepare(sr, mx);
+        const int mx = std::max(blockSize, 1024); external.setConfig(sr, mx); board.prepare(sr, mx);
         if (auto* dev = deviceManager.getCurrentAudioDevice()) nIn.store(std::max(1, dev->getActiveInputChannels().countNumberOfSetBits()));
         l.assign((size_t) mx, 0.f); r.assign((size_t) mx, 0.f);
     }
@@ -156,7 +157,10 @@ public:
             if (pbui::kAddBtn.contains(p)) { pendingSlot = -1; page = 1; pageChanged(); return; }
         } else {
             const auto infos = visibleEffects();
-            for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(p)) { addEffect(*infos[k]); return; }
+            for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(p)) {
+                if (e.mods.isPopupMenu()) { if (infos[k]->external) externalMenu(infos[k]->id, infos[k]->name); return; }
+                addEffect(*infos[k]); return; }
+            if (cardRect((int) infos.size()).contains(p)) startAddExternal();
         }
     }
     void mouseDoubleClick(const juce::MouseEvent&) override {}
@@ -251,8 +255,16 @@ private:
         cover(g, { 424, 137, 330, 24 });                                                         // texto "Search effects..." da arte (o campo real fica por cima)
         const auto infos = visibleEffects();
         for (size_t k = 0; k < infos.size(); ++k) drawCard(g, cardRect((int) k), *infos[k], true, true);
-        if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(22.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? "Nenhum efeito aqui ainda." : "Nenhum efeito.", pbui::kGrid.withTrimmedTop(120), juce::Justification::centredTop); }
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + " efeito(s). Os efeitos novos entram aqui conforme forem criados.  Clique num efeito para colocar na cadeia  (" + juce::String(board.count()) + "/6).", 390, 840, 1230, 26, juce::Justification::centredLeft);
+        drawAddCard(g, cardRect((int) infos.size()));
+        if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(20.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? "Nenhum efeito aqui ainda." : "Nenhum efeito.", pbui::kGrid.withTrimmedTop(260).withTrimmedLeft(150), juce::Justification::topLeft); }
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + " efeito(s). Clique num efeito para colocar na cadeia (" + juce::String(board.count()) + "/6).  Efeito novo: use o cartao ADICIONAR EFEITO (plugin VST3 / AU), sem mexer no codigo.", 390, 840, 1250, 26, juce::Justification::centredLeft);
+    }
+
+    void drawAddCard(juce::Graphics& g, pbui::R r) {   // cartao tracejado: adiciona um efeito novo (plugin VST3/AU) a biblioteca
+        g.setColour(pbui::orange.withAlpha(0.8f)); juce::Path rr; rr.addRoundedRectangle(r.reduced(2.f), 14.f); juce::Path dashed; const float dl[] = { 7.f, 6.f }; juce::PathStrokeType(1.8f).createDashedStroke(dashed, rr, dl, 2); g.fillPath(dashed);
+        g.setFont(juce::FontOptions(64.f)); g.drawText("+", r.withTrimmedBottom(r.getHeight() * 0.35f), juce::Justification::centred);
+        g.setFont(juce::FontOptions(14.f).withKerningFactor(0.06f)); g.setColour(pbui::text); g.drawFittedText("ADICIONAR\nEFEITO", r.withTrimmedTop(r.getHeight() * 0.60f).removeFromTop(40.f).toNearestInt(), juce::Justification::centred, 2);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(12.5f)); g.drawText("plugin VST3 / AU", r.withTrimmedTop(r.getHeight() * 0.60f + 42.f).removeFromTop(20.f), juce::Justification::centred);
     }
 
     // Cartao de um pedal (biblioteca e slots): arte procedural no estilo da interface; LED aceso = ligado.
@@ -302,6 +314,25 @@ private:
         const bool fromSlot = pendingSlot >= 0; pendingSlot = -1; flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1));
         if (fromSlot) { page = 0; pageChanged(); } else repaint();
     }
+    // ---- campo ADICIONAR EFEITO: carrega um plugin VST3/AU escolhido pelo usuario
+    void startAddExternal() {
+        chooser = std::make_unique<juce::FileChooser>("Escolha o efeito (arquivo .vst3 ou .component)", juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.vst3;*.component", true);
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories, [this](const juce::FileChooser& fc) {
+            const auto f = fc.getResult(); if (f == juce::File()) return;
+            juce::String err; auto found = external.scan(f, err);
+            if (found.isEmpty()) { flash(err.toUpperCase(), 6000); return; }
+            juce::PopupMenu m; m.addSectionHeader("Em que categoria fica " + found[0].name + "?");
+            for (int c = 0; c < pb::kNumCategories; ++c) m.addItem(c + 1, pb::categoryName((pb::Category) c));
+            m.showMenuAsync(juce::PopupMenu::Options(), [this, found](int id) {
+                if (id <= 0) return; const auto cat = (pb::Category) (id - 1); juce::StringArray names;
+                for (auto& d : found) { external.add(d, cat); names.add(d.name); }
+                category = -1; search.clear(); flash(names.joinIntoString(", ").toUpperCase() + " ADICIONADO A BIBLIOTECA", 4000); repaint(); });
+        });
+    }
+    void externalMenu(const std::string& id, const std::string& name) {
+        juce::PopupMenu m; m.addItem(1, "Remover " + juce::String(name) + " da biblioteca");
+        m.showMenuAsync(juce::PopupMenu::Options(), [this, id, name](int r) { if (r == 1) { external.remove(id); flash(juce::String(name) + " REMOVIDO DA BIBLIOTECA"); repaint(); } });
+    }
     void toggleBypass(int slot) { if (auto* p = board.pedal(slot)) { p->bypass.store(!p->bypass.load()); flash(juce::String(p->name()) + (p->bypass.load() ? " DESLIGADO" : " LIGADO"), 1200); repaint(); } }
     void removeSlot(int slot) { closeEditor(); auto p = board.remove(slot); if (p) flash(juce::String(p->name()) + " REMOVIDO"); p.reset(); repaint(); }
     void slotMenu(int slot) {
@@ -344,6 +375,8 @@ private:
     static juce::File dataFile(const char* name) { auto d = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("PEDALBOARD"); d.createDirectory(); return d.getChildFile(name); }
 
     pb::Board board;
+    pb::ExternalEffects external { dataFile("pedalboard-effects.xml") };
+    std::unique_ptr<juce::FileChooser> chooser;
     juce::Image skinBoard, skinLib; juce::Rectangle<float> skinBounds;
     juce::TextEditor search; std::unique_ptr<juce::TooltipWindow> tooltip;
     std::unique_ptr<pbui::PedalEditor> editor; std::unique_ptr<SetupPanel> setup;

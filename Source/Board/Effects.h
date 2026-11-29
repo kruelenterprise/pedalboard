@@ -3,6 +3,9 @@
 #include "SustainPedal.h"
 #include "ValoriaPedal.h"
 #include <functional>
+#include <string>
+#include <algorithm>
+#include <juce_core/juce_core.h>
 
 namespace pb {
 
@@ -13,18 +16,28 @@ inline const char* categoryName(Category c) {
 }
 constexpr int kNumCategories = 12;
 
-struct EffectInfo { const char* id; const char* name; const char* subtitle; Category category; std::function<std::unique_ptr<Pedal>()> make; };
+struct EffectInfo {
+    std::string id, name, subtitle; Category category = Category::Utilities;
+    std::function<std::unique_ptr<Pedal>()> make; bool external = false;   // external = carregado de um plugin VST3/AU adicionado pelo usuario
+};
 
-inline const std::vector<EffectInfo>& effects() {
-    static const std::vector<EffectInfo> list = {
-        { "sustain", "SUSTAIN", "COMPRESSOR + INFINITE SUSTAIN", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new SustainPedal()); } },
-        { "valoria", "VALORIA", "TUBE MULTI-DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValoriaPedal()); } },
-    };
-    return list;
-}
-inline const EffectInfo* findEffect(const juce::String& id) {
-    for (auto& e : effects()) if (id == e.id) return &e;
-    return nullptr;
-}
+// Catalogo: os efeitos embutidos (SUSTAIN, VALORIA) + os externos adicionados pelo campo "ADICIONAR EFEITO" (thread da interface).
+class Registry {
+public:
+    static Registry& get() { static Registry r; return r; }
+    const std::vector<EffectInfo>& list() const { return items; }
+    const EffectInfo* find(const std::string& id) const { for (auto& e : items) if (e.id == id) return &e; return nullptr; }
+    void addExternal(EffectInfo e) { e.external = true; for (auto& x : items) if (x.id == e.id) { x = std::move(e); return; } items.push_back(std::move(e)); }
+    bool removeExternal(const std::string& id) { for (size_t i = 0; i < items.size(); ++i) if (items[i].id == id && items[i].external) { items.erase(items.begin() + (long) i); return true; } return false; }
+    void clearExternals() { items.erase(std::remove_if(items.begin(), items.end(), [](const EffectInfo& e) { return e.external; }), items.end()); }
+private:
+    Registry() {
+        items.push_back({ "sustain", "SUSTAIN", "COMPRESSOR + INFINITE SUSTAIN", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new SustainPedal()); }, false });
+        items.push_back({ "valoria", "VALORIA", "TUBE MULTI-DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValoriaPedal()); }, false });
+    }
+    std::vector<EffectInfo> items;
+};
+inline const std::vector<EffectInfo>& effects() { return Registry::get().list(); }
+inline const EffectInfo* findEffect(const juce::String& id) { return Registry::get().find(id.toStdString()); }
 
 } // namespace pb

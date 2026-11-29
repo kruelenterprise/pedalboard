@@ -9,16 +9,21 @@ App que encadeia os pedais virtuais da Kruel Enterprise: **guitarra → pedal 1 
 - **Snapshots:** snapshot vazio = clique grava a cadeia atual; snapshot gravado = clique chama; Ctrl/Cmd ou botão direito = regrava. Guarda a cadeia inteira (quais pedais, onde, ligado/desligado e todos os parâmetros).
 - SETUP abre áudio, MIDI, canal da guitarra e ganho de entrada. PRESETS e SETLISTS aparecem apagados: ainda não existem.
 - Os pedais usam os motores dos repositórios originais sem alterá-los (submódulos em `external/`). Pedal MIDI CC#64 repassado ao SUSTAIN. Estado salvo ao fechar (`pedalboard-state.xml`).
+- **Campo ADICIONAR EFEITO** (cartão tracejado na biblioteca): escolha um plugin **VST3 ou AU** e ele entra na biblioteca (você escolhe a categoria) e vai para a cadeia como qualquer pedal, **sem mexer no código**. Fica salvo para as próximas vezes (botão direito no cartão = remover da biblioteca). Cada efeito novo que a gente criar precisa ser compilado como plugin VST3/AU. Os controles do plugin aparecem no editor genérico; o preset interno do plugin é salvo junto com a cadeia/snapshots. Só efeitos (instrumentos são recusados). Testado em Linux com um VST3 de teste (`Tests/TestPlugin`); **AU e Mac não testados**.
+- Primeira abertura: SUSTAIN e VALORIA já vêm na cadeia, ligados.
 - Cada pedal ainda abre num **editor genérico** (sliders). As peles de cada produto dentro do app ainda não estão feitas.
 - Verificado só em Linux (testes automáticos + capturas da janela + cliques simulados em biblioteca, adicionar e abrir editor). **Não testado: Mac, guitarra, MIDI real, arrastar/snapshots/menu por clique real, latência.**
 
 ## Testes
-`test_board` (12 grupos): cadeia vazia = passagem exata; faixas/NaN dos parâmetros; ordem só aceita permutações válidas; bypass total = passagem exata; VALORIA distorce na cadeia; SUSTAIN segura a nota (>10 dB); **a ordem muda o som**; CC#64 chega ao SUSTAIN; robustez (NaN/∞, blocos grandes); troca de bypass ao vivo sem salto; salvar/carregar estado e entradas inválidas; inserir/remover/trocar pedais em slots (inclusive com outra thread processando áudio ao mesmo tempo).
+`test_board` (12 grupos) e `test_host` (hospedagem VST3: escanear, catálogo persistente, processar na cadeia bit a bit contra a conta esperada, parâmetros/chaves/listas, preset interno, bypass; liga com `-DPEDALBOARD_HOST_TEST=ON`): cadeia vazia = passagem exata; faixas/NaN dos parâmetros; ordem só aceita permutações válidas; bypass total = passagem exata; VALORIA distorce na cadeia; SUSTAIN segura a nota (>10 dB); **a ordem muda o som**; CC#64 chega ao SUSTAIN; robustez (NaN/∞, blocos grandes); troca de bypass ao vivo sem salto; salvar/carregar estado e entradas inválidas; inserir/remover/trocar pedais em slots (inclusive com outra thread processando áudio ao mesmo tempo).
 
 ## Mac
 Duplo clique em `Atualizar e Abrir PEDAL BOARD.command`: baixa tudo, cria o ícone na Mesa, compila, testa e abre. Depois, use o ícone.
 
 ## Como adicionar um pedal novo
+**Sem código:** compile o efeito como plugin VST3/AU e use o campo ADICIONAR EFEITO na biblioteca.
+
+**Embutido (com código)**, para pedais do próprio catálogo:
 1. O produto fica no repositório dele (motor de DSP sem dependência da interface).
 2. Adicione-o como submódulo em `external/<nome>`.
 3. Crie `Source/Board/<Nome>Pedal.h` herdando de `pb::Pedal` (`define({...})` com os parâmetros, `prepare`, `process`).

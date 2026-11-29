@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace pb {
@@ -60,6 +61,9 @@ public:
     // Processa um bloco estereo no lugar. l e r sempre validos (guitarra mono = l == r).
     virtual void process(float* l, float* r, int n) noexcept = 0;
     virtual void midiCC(int /*cc*/, int /*value*/) noexcept {}
+    // Estado interno extra (efeitos externos VST3/AU guardam o preset deles aqui). Vazio = nao ha. Thread da interface.
+    virtual std::string saveBlob() const { return {}; }
+    virtual void loadBlob(const std::string& /*base64*/) {}
 
 protected:
     void define(std::vector<ParamDesc> d) {
