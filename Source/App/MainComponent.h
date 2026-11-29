@@ -37,7 +37,16 @@ public:
         loadAppState(dataFile("pedalboard-state.xml"));
         if (board.count() == 0 && !loadedOnce) { board.insert(0, pb::findEffect("sustain")->make()); board.insert(1, pb::findEffect("valoria")->make()); }   // primeira vez: SUSTAIN e VALORIA ligados, para teste
         auto saved = juce::parseXML(dataFile("pedalboard-audio.xml")); setAudioChannels(2, 2, saved.get());
-        if (!saved) { auto s = deviceManager.getAudioDeviceSetup(); s.bufferSize = 64; deviceManager.setAudioDeviceSetup(s, true); }
+        if (!saved) {   // primeira vez: prefere a interface de audio da guitarra (UMC / USB Audio) em vez do microfone do Mac
+            auto s = deviceManager.getAudioDeviceSetup(); s.bufferSize = 64;
+            if (auto* type = deviceManager.getCurrentDeviceTypeObject()) {
+                auto pick = [](const juce::StringArray& names) { for (auto& n : names) if (n.containsIgnoreCase("UMC") || n.containsIgnoreCase("USB Audio") || n.containsIgnoreCase("Scarlett") || n.containsIgnoreCase("Focusrite")) return n; return juce::String(); };
+                const auto in = pick(type->getDeviceNames(true)), out = pick(type->getDeviceNames(false));
+                if (in.isNotEmpty()) { s.inputDeviceName = in; s.useDefaultInputChannels = true; }
+                if (out.isNotEmpty()) { s.outputDeviceName = out; s.useDefaultOutputChannels = true; }
+            }
+            deviceManager.setAudioDeviceSetup(s, true);
+        }
         deviceManager.addMidiInputDeviceCallback({}, this);
         for (auto& dev : juce::MidiInput::getAvailableDevices()) deviceManager.setMidiInputDeviceEnabled(dev.identifier, true);
         resized(); startTimerHz(30);
@@ -76,7 +85,7 @@ public:
     }
     bool loadAppState(const juce::File& f) {
         auto x = juce::parseXML(f); if (!x || !x->hasTagName("PEDALBOARD_APP")) return false;
-        loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 0))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1));
+        loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 1))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1));
         if (auto* st = x->getChildByName("PEDALBOARD_STATE")) pb::loadState(board, *st);
         for (auto* e : x->getChildWithTagNameIterator("SNAP")) { const int n = e->getIntAttribute("n", -1); if (n >= 0 && n < 6) snaps[(size_t) n] = e->getStringAttribute("estado"); }
         return true;
@@ -243,8 +252,11 @@ private:
         g.setColour(juce::Colour(0xff0f0f10)); g.fillRect(pbui::R(1364, 812, 156, 62));
         auto* dev = deviceManager.getCurrentAudioDevice(); const bool run = dev != nullptr;
         g.setColour(run ? juce::Colour(0xff17d9b0) : juce::Colours::red); g.fillEllipse(1371, 828, 18, 18);
-        g.setColour(pbui::text); g.setFont(juce::FontOptions(21.f)); g.drawText(run ? juce::String(juce::roundToInt(board.getSampleRate() / 1000.0 * 10.0) / 10.0, board.getSampleRate() == std::floor(board.getSampleRate() / 1000.0) * 1000.0 ? 0 : 1) + " kHz" : "SEM AUDIO", 1408, 812, 120, 28, juce::Justification::centredLeft);
-        g.drawText("CPU " + juce::String(juce::roundToInt(deviceManager.getCpuUsage() * 100.0)) + "%", 1408, 842, 120, 28, juce::Justification::centredLeft);
+        g.setColour(pbui::text); g.setFont(juce::FontOptions(19.f));
+        g.drawText(run ? juce::String(board.getSampleRate() / 1000.0, board.getSampleRate() == std::floor(board.getSampleRate() / 1000.0) * 1000.0 ? 0 : 1) + " kHz  \xc2\xb7  CPU " + juce::String(juce::roundToInt(deviceManager.getCpuUsage() * 100.0)) + "%" : juce::String("SEM AUDIO"), 1408, 810, 116, 22, juce::Justification::centredLeft);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(13.f));
+        juce::String inName = "-", outName = "-"; if (dev) { auto st = deviceManager.getAudioDeviceSetup(); inName = st.inputDeviceName.isEmpty() ? "-" : st.inputDeviceName; outName = st.outputDeviceName.isEmpty() ? "-" : st.outputDeviceName; }
+        g.drawFittedText("IN: " + inName, 1408, 833, 116, 18, juce::Justification::centredLeft, 1, 0.7f); g.drawFittedText("OUT: " + outName, 1408, 852, 116, 18, juce::Justification::centredLeft, 1, 0.7f);
         drawKnob(g);
     }
     void drawKnob(juce::Graphics& g) {
@@ -371,7 +383,13 @@ private:
         closeEditor(); setup = std::make_unique<SetupPanel>(*this); addAndMakeVisible(*setup); resized(); search.setVisible(false);
     }
     void flash(const juce::String& s, int ms = 2600) { status = s; statusUntil = juce::Time::getMillisecondCounter() + (juce::uint32) ms; repaint(); }
-    void timerCallback() override { repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
+    int silentTicks = 0;
+    void checkInputSignal() {   // entrada em silencio digital por ~3 s = dispositivo/canal errado ou microfone sem permissao
+        if (!deviceManager.getCurrentAudioDevice()) { silentTicks = 0; return; }
+        if (board.inPeak.load() > 1e-6f) { silentTicks = 0; return; }
+        if (++silentTicks == 90) flash("SEM SINAL DE ENTRADA: abra SETUP, escolha a interface da guitarra e o canal (e permita o microfone no macOS).", 9000);
+    }
+    void timerCallback() override { checkInputSignal(); repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
 
     // Moldura de uma interface propria de produto: barra com nome, ON/OFF e FECHAR; a interface do produto ocupa o resto (proporcao mantida).
     class NativeFrame : public juce::Component, private juce::Timer {
@@ -427,6 +445,6 @@ private:
     std::array<juce::String, 6> snaps;
     juce::String status; juce::uint32 statusUntil = 0;
     int dragSlot = -1; bool dragging = false, knobDrag = false; juce::Point<int> dragStart, dragPos, lastMouse; float knobStartDb = 0.f; int knobStartY = 0;
-    std::vector<float> l, r; std::atomic<int> inputChannel{0}, nIn{2};
+    std::vector<float> l, r; std::atomic<int> inputChannel{1}, nIn{2};   // padrao: canal 2 (INST 2 da interface), limitado aos canais existentes
     friend class SetupPanel;
 };
