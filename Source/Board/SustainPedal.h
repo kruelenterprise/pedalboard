@@ -26,6 +26,7 @@ public:
             { "warmth", "Tube Saturation / Warmth", 0, 100, 0, Kind::Continuous, "", "%" },
             { "mode", "Sustain Mode", 0, 1, 0, Kind::Choice, "PIANO|SOSTENUTO" },
             { "hold", "Sustain / HOLD", 0, 1, 0, Kind::Toggle },
+            { "routing", "Routing", 0, 2, 0, Kind::Choice, "SERIAL|PARALLEL|MULTI-OUT" },
             { "level", "Sustain Level", 0, 100, 100, Kind::Continuous, "", "%" },
             { "rise", "Rise (fade-in)", 10, 5000, 300, Kind::Continuous, "", "ms", true },
             { "tail", "Tail (fade-out)", 50, 10000, 10000, Kind::Continuous, "", "ms", true },
@@ -47,10 +48,11 @@ public:
         if (version() != applied) applyParams();
         rack.setPedalCC(cc64.load());
         rack.setHold(get("hold") >= 0.5f);
+        const bool multi = (int) get("routing") == 2;                    // Multi-Out: esquerda = compressor, direita = sustentado
         for (int i = 0; i < n; ++i) {
             const float x = 0.5f * (l[i] + r[i]);
             const sustain::RackOut o = rack.process(x);
-            l[i] = o.dry; r[i] = o.dryR;
+            if (multi) { l[i] = o.dry; r[i] = 0.5f * (o.wet + o.wetR); } else { l[i] = o.dry; r[i] = o.dryR; }
         }
     }
 
@@ -70,7 +72,7 @@ private:
         p.sus.levelDb = 20.f * std::log10(std::max(v("level") / 100.f, 0.001f)); p.sus.riseMs = v("rise"); p.sus.tailMs = v("tail");
         p.sus.drift01 = v("drift") / 100.f; p.sus.shimmer01 = v("shimmer") / 100.f; p.sus.chorus01 = v("chorus") / 100.f;
         p.sus.damperMs = v("damper"); p.sus.layers = (int) std::lround(v("layers")); p.sus.lowPassHz = v("tone");
-        p.routing = sustain::Routing::Serial;
+        const int rt = (int) v("routing"); p.routing = rt == 0 ? sustain::Routing::Serial : (rt == 1 ? sustain::Routing::Parallel : sustain::Routing::MultiOut);
         rack.setParams(p);
     }
     sustain::Rack rack;

@@ -98,6 +98,11 @@ int main() {
       std::thread audio([&] { std::vector<float> l(128), r(128); long n = 0; while (!stop) { for (int i = 0; i < 128; ++i) l[(size_t) i] = r[(size_t) i] = 0.3f * std::sin(0.05f * (float) (n * 128 + i)); b.process(l.data(), r.data(), 128); for (int i = 0; i < 128; ++i) ok = ok && std::isfinite(l[(size_t) i]) && std::fabs(l[(size_t) i]) <= 1.f; ++n; ++blocks; } });
       for (int k = 0; k < 150; ++k) { b.insert(1 + k % 3, effects()[(size_t) (k % 2)].make()); b.swapSlots(0, 1 + k % 3); auto rm = b.remove(1 + (k + 1) % 3); (void) rm; if (k % 10 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
       stop = true; audio.join(); CHECK(ok); CHECK(blocks.load() > 10); }
+    // 13) Ponte painel -> pedal do VALORIA: valores do motor do painel viram parametros (e voltam ao motor)
+    { ValoriaPedal v; auto& e = v.engineRef(); e.mode = 3; e.gain = 0.8f; e.bass = 0.2f; e.master = 0.6f; e.boost = true; e.valve = true; e.inputTrim = std::pow(10.f, 6.f / 20.f); e.outputGain = std::pow(10.f, -3.f / 20.f); e.gateDb = -70.f;
+      v.adoptFromEngine(e); CHECK(v.get("mode") == 3.f); CHECK(std::fabs(v.get("gain") - 8.f) < 1e-3f); CHECK(std::fabs(v.get("bass") - 2.f) < 1e-3f); CHECK(std::fabs(v.get("master") - 6.f) < 1e-3f);
+      CHECK(v.get("boost") == 1.f && v.get("valve") == 1.f); CHECK(std::fabs(v.get("input") - 6.f) < 0.01f); CHECK(std::fabs(v.get("output") + 3.f) < 0.01f); CHECK(v.get("gate") == -70.f);
+      ValoriaPedal w; w.set("gain", 9.f); w.set("mode", 2); w.refreshEngine(); CHECK(std::fabs(w.engineRef().gain.load() - 0.9f) < 1e-4f); CHECK(w.engineRef().mode.load() == 2); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }

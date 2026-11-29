@@ -8,6 +8,7 @@
 #include "Board/PluginHost.h"
 #include "Board/State.h"
 #include "Editor.h"
+#include "ProductPanels.h"
 #include "BinaryData.h"
 
 namespace pbui {
@@ -108,7 +109,7 @@ public:
         const float scale = std::min(getWidth() / 1672.f, getHeight() / 941.f);
         skinBounds = { (getWidth() - 1672 * scale) / 2, (getHeight() - 941 * scale) / 2, 1672 * scale, 941 * scale };
         search.setBounds(map({ 418, 131, 430, 33 })); search.setVisible(page == 1 && !editor);
-        if (editor) editor->setBounds(map({ 362, 140, 1270, 590 }));
+        if (editor) editor->setBounds(map(editorBounds));
         if (setup) setup->setBounds(map({ 362, 140, 1270, 700 }));
     }
     juce::String getTooltip() override {
@@ -129,7 +130,9 @@ public:
         lastMouse = e.getPosition(); dragSlot = -1; dragging = false; knobDrag = false; if (editor || setup) return;
         const auto p = toSkin(e.getPosition());
         if (page == 0) {
-            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p) && board.pedal(i)) { dragSlot = i; dragStart = e.getPosition(); return; }
+            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p) && board.pedal(i)) {
+                if (e.mods.isPopupMenu()) { slotMenu(i); return; }                                   // botao direito / Ctrl+clique: menu (o aviso de menu so e confiavel no mouseDown)
+                dragSlot = i; dragStart = e.getPosition(); return; }
             if (pbui::kKnob.getCentre().getDistanceFrom(p) < 50.f) { knobDrag = true; knobStartDb = board.outGainDb.load(); knobStartY = e.getPosition().y;
                 if (e.getNumberOfClicks() >= 2) { board.outGainDb.store(0.f); knobStartDb = 0.f; } }
         }
@@ -145,7 +148,7 @@ public:
         if (editor || setup) return;
         if (dragSlot >= 0) { const int from = dragSlot; const bool wasDrag = dragging; dragSlot = -1; dragging = false; repaint();
             if (wasDrag) { for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p) && i != from) { board.swapSlots(from, i); return; } return; }
-            if (e.mods.isPopupMenu()) { slotMenu(from); return; }
+            if (closeCross(from).contains(p)) { removeSlot(from); return; }                           // x no canto do pedal: remover
             if (p.y > pbui::kSlotRect[from].getY() + 160.f) toggleBypass(from); else openEditor(from);
             return; }
         for (int i = 0; i < 5; ++i) if (pbui::kNav[i].contains(p)) { navClick(i); return; }
@@ -164,6 +167,7 @@ public:
         }
     }
     void mouseDoubleClick(const juce::MouseEvent&) override {}
+    void openEditorForTest(int slot) { openEditor(slot); }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
 
 private:
@@ -190,6 +194,7 @@ private:
         std::sort(v.begin(), v.end(), [](auto* a, auto* b) { return juce::String(a->name).compareIgnoreCase(b->name) < 0; });
         return v;
     }
+    static pbui::R closeCross(int slot) { const auto r = pbui::kSlotRect[slot]; return { r.getRight() - 38.f, r.getY() + 5.f, 24.f, 24.f }; }
     static pbui::R cardRect(int k) { const int col = k % 8, row = k / 8; return { 392.f + (float) col * 153.f, 204.f + (float) row * 250.f, 135.f, 212.f }; }
 
     // ---- paginas
@@ -219,7 +224,10 @@ private:
             const auto r = pbui::kSlotRect[i];
             if (dragging && dragSlot >= 0 && pbui::kSlotRect[i].contains(toSkin(dragPos)) && i != dragSlot) { g.setColour(pbui::orange.withAlpha(0.25f)); g.fillRoundedRectangle(r.expanded(4), 12.f); }
             if (auto* p = board.pedal(i)) { if (dragging && dragSlot == i) continue;
-                if (const auto* e = pb::findEffect(p->id())) drawCard(g, r, *e, !p->bypass.load()); }
+                if (const auto* e = pb::findEffect(p->id())) drawCard(g, r, *e, !p->bypass.load());
+                const auto cx = closeCross(i); g.setColour(juce::Colour(0xdd0b0c0d)); g.fillEllipse(cx); g.setColour(pbui::silver); g.drawEllipse(cx, 1.6f);
+                g.setFont(juce::FontOptions(20.f, juce::Font::bold)); g.drawText("x", cx.translated(0.f, -1.f), juce::Justification::centred);
+                if (i == highlightSlot && highlightUntil > juce::Time::getMillisecondCounter()) { g.setColour(pbui::orange.withAlpha(0.9f)); g.drawRoundedRectangle(r.expanded(6.f), 14.f, 4.f); } }
         }
         // medidores de entrada/saida sob IN e OUT
         meterBar(g, { 366, 468, 52, 7 }, board.inPeak.load()); meterBar(g, { 1583, 468, 52, 7 }, board.outPeak.load());
@@ -305,14 +313,17 @@ private:
         if (i == 0) { page = 0; pageChanged(); } else if (i == 1) { pendingSlot = -1; page = 1; pageChanged(); }
         else if (i == 4) openSetup(); else flash("EM BREVE");
     }
+    juce::uint32 lastAddTick = 0, highlightUntil = 0; int highlightSlot = -1;
     void pageChanged() { closeEditor(); search.setVisible(page == 1); repaint(); }
     void setCategory(int c) { category = c; if (page == 0) { page = 1; pendingSlot = -1; } pageChanged(); }
     void addEffect(const pb::EffectInfo& e) {
+        const auto now = juce::Time::getMillisecondCounter(); if (now - lastAddTick < 600) return;     // um clique = um efeito (ignora cliques repetidos)
         int slot = -1; auto p = e.make();
+        if (!p) { flash("NAO FOI POSSIVEL CARREGAR " + juce::String(e.name).toUpperCase(), 5000); return; }
         if (pendingSlot >= 0 && !board.pedal(pendingSlot)) { if (board.insert(pendingSlot, std::move(p))) slot = pendingSlot; } else slot = board.insertFirstFree(std::move(p));
-        if (slot < 0) { flash("CADEIA CHEIA (6 EFEITOS). REMOVA UM NO PEDALBOARD."); return; }
-        const bool fromSlot = pendingSlot >= 0; pendingSlot = -1; flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1));
-        if (fromSlot) { page = 0; pageChanged(); } else repaint();
+        if (slot < 0) { flash("CADEIA CHEIA (6 EFEITOS). REMOVA UM NO PEDALBOARD.", 4000); return; }
+        lastAddTick = now; pendingSlot = -1; highlightSlot = slot; highlightUntil = now + 1500;
+        page = 0; pageChanged(); flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1), 3000);   // volta para a cadeia: o pedal aparece no slot
     }
     // ---- campo ADICIONAR EFEITO: carrega um plugin VST3/AU escolhido pelo usuario
     void startAddExternal() {
@@ -342,7 +353,17 @@ private:
     }
     void openEditor(int slot) {
         auto* p = board.pedal(slot); if (!p) return; closeEditor();
-        editor = std::make_unique<pbui::PedalEditor>(*p, juce::String(p->name()) + "  \xc2\xb7  SLOT " + juce::String(slot + 1), [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); });
+        const juce::String title = juce::String(p->name()) + "  \xc2\xb7  SLOT " + juce::String(slot + 1);
+        auto closer = [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); };
+        if (auto* vp = dynamic_cast<pb::ValoriaPedal*>(p)) {          // interface propria do VALORIA
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ValoriaHost>(*vp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1152.0 / 872.0, closer);
+            editorBounds = { 24, 118, 1624, 812 };
+        } else if (auto* sp = dynamic_cast<pb::SustainPedal*>(p)) {   // interface propria do SUSTAIN
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::SustainHost>(*sp), 1672.0 / 941.0, closer);
+            editorBounds = { 24, 118, 1624, 812 };
+        } else {                                                      // efeitos externos (plugins): editor generico de parametros
+            editor = std::make_unique<pbui::PedalEditor>(*p, title, closer); editorBounds = { 362, 140, 1270, 590 };
+        }
         addAndMakeVisible(*editor); resized(); search.setVisible(false);
     }
     void closeEditor() { if (editor) { removeChildComponent(editor.get()); editor.reset(); } if (setup) { removeChildComponent(setup.get()); setup.reset(); } search.setVisible(page == 1); repaint(); }
@@ -351,6 +372,28 @@ private:
     }
     void flash(const juce::String& s, int ms = 2600) { status = s; statusUntil = juce::Time::getMillisecondCounter() + (juce::uint32) ms; repaint(); }
     void timerCallback() override { repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
+
+    // Moldura de uma interface propria de produto: barra com nome, ON/OFF e FECHAR; a interface do produto ocupa o resto (proporcao mantida).
+    class NativeFrame : public juce::Component, private juce::Timer {
+    public:
+        NativeFrame(pb::Pedal& p, juce::String title, std::unique_ptr<juce::Component> c, double aspectRatio, std::function<void()> closeCb) : pedal(p), content(std::move(c)), aspect(aspectRatio) {
+            titleLabel.setText(title, juce::dontSendNotification); titleLabel.setFont(juce::FontOptions(22.f, juce::Font::bold)); titleLabel.setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(titleLabel);
+            power.setClickingTogglesState(true); power.setToggleState(!p.bypass.load(), juce::dontSendNotification); power.setColour(juce::TextButton::buttonOnColourId, pbui::on.darker(0.3f)); power.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff4a2a2a));
+            power.onClick = [this] { pedal.bypass.store(!power.getToggleState()); updatePower(); }; addAndMakeVisible(power); updatePower();
+            close.setButtonText("FECHAR"); close.onClick = std::move(closeCb); addAndMakeVisible(close); addAndMakeVisible(*content); startTimerHz(10);
+        }
+        ~NativeFrame() override { content.reset(); }                // o painel grava o estado final nos parametros ao ser destruido
+        void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f); }
+        void resized() override {
+            auto r = getLocalBounds().reduced(10); auto bar = r.removeFromTop(40); close.setBounds(bar.removeFromRight(100)); bar.removeFromRight(10); power.setBounds(bar.removeFromRight(76)); titleLabel.setBounds(bar);
+            r.removeFromTop(6); int w = r.getWidth(), h = (int) (w / aspect); if (h > r.getHeight()) { h = r.getHeight(); w = (int) (h * aspect); }
+            content->setBounds(r.withSizeKeepingCentre(w, h));
+        }
+    private:
+        void timerCallback() override { const bool on = !pedal.bypass.load(); if (power.getToggleState() != on) { power.setToggleState(on, juce::dontSendNotification); updatePower(); } }   // BYPASS dentro do painel tambem atualiza aqui
+        void updatePower() { power.setButtonText(power.getToggleState() ? "ON" : "OFF"); repaint(); }
+        pb::Pedal& pedal; std::unique_ptr<juce::Component> content; double aspect; juce::Label titleLabel; juce::TextButton power, close;
+    };
 
     // Painel de ajustes: interface de audio/MIDI, canal de entrada da guitarra e ganho de entrada.
     class SetupPanel : public juce::Component {
@@ -379,7 +422,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Image skinBoard, skinLib; juce::Rectangle<float> skinBounds;
     juce::TextEditor search; std::unique_ptr<juce::TooltipWindow> tooltip;
-    std::unique_ptr<pbui::PedalEditor> editor; std::unique_ptr<SetupPanel> setup;
+    std::unique_ptr<juce::Component> editor; pbui::R editorBounds { 362, 140, 1270, 590 }; std::unique_ptr<SetupPanel> setup;
     int page = 0, category = -1, pendingSlot = -1, currentSnap = -1; bool loadedOnce = false;
     std::array<juce::String, 6> snaps;
     juce::String status; juce::uint32 statusUntil = 0;

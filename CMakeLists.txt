@@ -21,7 +21,7 @@ FetchContent_MakeAvailable(JUCE)
 # Nucleo: Board + adaptadores (o motor do VALORIA precisa do JUCE audio_basics).
 # So external/valoria/Source entra no caminho de include; o SUSTAIN e incluido por caminho relativo (os dois tem DSP/ToneStack.h).
 add_library(pedalboard_core INTERFACE)
-target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source)
+target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
 target_link_libraries(pedalboard_core INTERFACE juce::juce_audio_basics juce::juce_core juce::juce_recommended_config_flags)
 target_compile_definitions(pedalboard_core INTERFACE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 
@@ -58,7 +58,10 @@ else()
 endif()
 option(PEDALBOARD_BUILD_APP "Compila o app PEDAL BOARD" ${_default_app})
 if(PEDALBOARD_BUILD_APP)
-  juce_add_binary_data(pedalboard_skin SOURCES Assets/PedalboardSkin.png Assets/LibrarySkin.png)
+  # Imagens do app e das interfaces dos produtos (SUSTAIN e VALORIA), vindas dos submodulos. Nomes de arquivo nao colidem.
+  juce_add_binary_data(pedalboard_skin SOURCES Assets/PedalboardSkin.png Assets/LibrarySkin.png
+    external/sustain/Assets/SustainSkin.png external/sustain/Assets/SustainCap.png
+    external/valoria/Assets/OfficialSkin.png external/valoria/Assets/ValveOff.png external/valoria/Assets/ValveHot.png external/valoria/Assets/BoostOff.png)
   juce_add_gui_app(PedalBoard
     PRODUCT_NAME "PEDAL BOARD"
     COMPANY_NAME "Kruel Enterprise"

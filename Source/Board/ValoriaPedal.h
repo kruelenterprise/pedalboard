@@ -42,6 +42,19 @@ public:
         engine.process(buf, 0, n);                                      // le o canal 0 e escreve o mesmo sinal nos dois
     }
 
+    // --- painel proprio do VALORIA (interface com a pele): o painel guarda os valores no motor dele; estas funcoes fazem a ponte.
+    valoria::PedalEngine& engineRef() { return engine; }
+    void refreshEngine() { pushParams(); }                                    // pedal -> motor (antes de abrir o painel)
+    void adoptFromEngine(const valoria::PedalEngine& src) {                    // painel -> parametros do pedal (salvar/snapshots/editor generico)
+        auto upd = [this](const char* id, float v) { const int i = indexOf(id); if (i >= 0 && std::fabs(get(i) - v) > 1e-4f) set(i, v); };
+        auto db = [](float lin) { return 20.f * std::log10(std::max(lin, 1e-4f)); };
+        upd("mode", (float) src.mode.load()); upd("input", db(src.inputTrim.load())); upd("output", db(src.outputGain.load())); upd("gate", src.gateDb.load());
+        upd("preamp", src.preamp.load() * 10.f); upd("saturation", src.saturation.load() * 10.f); upd("gain", src.gain.load() * 10.f);
+        upd("bass", src.bass.load() * 10.f); upd("mid", src.mid.load() * 10.f); upd("treble", src.treble.load() * 10.f);
+        upd("presence", src.presence.load() * 10.f); upd("resonance", src.resonance.load() * 10.f); upd("master", src.master.load() * 10.f);
+        upd("boost", src.boost.load() ? 1.f : 0.f); upd("valve", src.valve.load() ? 1.f : 0.f);
+    }
+
 private:
     static float dbToLin(float db) noexcept { return std::pow(10.f, db / 20.f); }
     void pushParams() noexcept {
