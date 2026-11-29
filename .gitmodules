@@ -1,0 +1,6 @@
+[submodule "external/sustain"]
+	path = external/sustain
+	url = https://github.com/kruelenterprise/sustain
+[submodule "external/valoria"]
+	path = external/valoria
+	url = https://github.com/kruelenterprise/valoria
