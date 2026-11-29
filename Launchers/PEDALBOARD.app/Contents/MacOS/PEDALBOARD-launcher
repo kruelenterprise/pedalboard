@@ -1,0 +1,11 @@
+#!/bin/bash
+# Icone da Mesa: atualiza e abre o PEDAL BOARD sem Terminal. A logica fica em launch_pedalboard_mac.sh (na pasta ~/PEDALBOARD-git, atualizada pelo git).
+export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+URL="https://github.com/kruelenterprise/pedalboard.git"
+REPO="$HOME/PEDALBOARD-git"
+LOG="$HOME/Library/Logs/PEDALBOARD-update.log"; mkdir -p "$HOME/Library/Logs"
+[ -d "$REPO/.git" ] || git clone "$URL" "$REPO" >"$LOG" 2>&1
+if [ -f "$REPO/launch_pedalboard_mac.sh" ] && /bin/bash "$REPO/launch_pedalboard_mac.sh" >>"$LOG" 2>&1; then exit 0; fi
+R=$(/usr/bin/osascript -e 'display dialog "Nao foi possivel atualizar e abrir o PEDAL BOARD. Nenhuma versao antiga foi aberta." & return & "Os detalhes estao no registro." with title "PEDAL BOARD" buttons {"Fechar","Ver registro"} default button "Ver registro" with icon caution' 2>/dev/null)
+case "$R" in *"Ver registro"*) /usr/bin/open -a TextEdit "$LOG";; esac
+exit 1

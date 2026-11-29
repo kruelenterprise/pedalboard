@@ -3,6 +3,7 @@
 #include "Board/Board.h"
 #include "Board/SustainPedal.h"
 #include "Board/ValoriaPedal.h"
+#include "Board/State.h"
 #include <cstdio>
 using namespace pb;
 static int fails = 0;
@@ -73,6 +74,15 @@ int main() {
       for (int blk = 0; blk < 400; ++blk) { if (blk % 40 == 0) v.bypass = !v.bypass.load(); for (int i = 0; i < 128; ++i) l[(size_t) i] = r[(size_t) i] = 0.2f * (float) std::sin(2 * M_PI * 220 * (blk * 128 + i) / FS); b->process(l.data(), r.data(), 128);
           for (int i = 0; i < 128; ++i) { ok = ok && std::isfinite(l[(size_t) i]); maxStep = std::max(maxStep, (double) std::fabs(l[(size_t) i] - prev)); prev = l[(size_t) i]; } }
       std::printf("maior salto entre amostras ao ligar/desligar o VALORIA: %.3f\n", maxStep); CHECK(ok); CHECK(maxStep < 0.6); }
+    // 11) Estado: ida e volta (ordem, bypass, parametros, ganhos) e entradas invalidas
+    { auto a = makeBoard(true); a->setOrder({ 1, 0 }); a->pedal(0).bypass = true; a->pedal(0).set("sustain", 77); a->pedal(1).set("mode", 3); a->pedal(1).set("valve", 1); a->inGainDb = 6.f; a->outGainDb = -3.f;
+      const auto xml = saveState(*a); const auto text = xml->toString();
+      auto b = makeBoard(true); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr); CHECK(loadState(*b, *parsed));
+      CHECK(b->order() == (std::vector<int>{ 1, 0 })); CHECK(b->pedal(0).bypass.load()); CHECK(b->pedal(0).get("sustain") == 77.f); CHECK(b->pedal(1).get("mode") == 3.f); CHECK(b->pedal(1).get("valve") == 1.f);
+      CHECK(b->inGainDb.load() == 6.f); CHECK(b->outGainDb.load() == -3.f);
+      auto c = makeBoard(true); juce::XmlElement outro("OUTRA_COISA"); CHECK(!loadState(*c, outro));
+      auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\" ordem=\"valoria,fantasma\"><PEDAL id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL id=\"fantasma\"/></PEDALBOARD_STATE>");
+      CHECK(loadState(*c, *ruim)); CHECK(c->inGainDb.load() == 24.f); CHECK(c->pedal(0).get("trim") == 0.f); CHECK(c->pedal(0).get("sustain") == 100.f); CHECK(c->order() == (std::vector<int>{ 1, 0 })); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
