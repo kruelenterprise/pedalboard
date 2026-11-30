@@ -67,7 +67,7 @@ option(PEDALBOARD_BUILD_APP "Compila o app PEDAL BOARD" ${_default_app})
 if(PEDALBOARD_BUILD_APP)
   # Imagens do app e das interfaces dos produtos (SUSTAIN e VALORIA), vindas dos submodulos. Nomes de arquivo nao colidem.
   juce_add_binary_data(pedalboard_skin SOURCES Assets/PedalboardSkin.png Assets/LibrarySkin.png Assets/Card_sustain.png Assets/Card_valoria.png Assets/Card_gate.png Assets/Card_equalizer.png Assets/Card_valve.png
-    external/sustain/Assets/SustainSkin.png external/sustain/Assets/SustainCap.png external/noisegate/Assets/GateSkin.png external/equalizer/Assets/EqSkin.png external/guitarpreamp/Assets/ValveSkin.png external/guitarpreamp/Assets/CircuitSkin.png external/guitarpreamp/Assets/HarmonicsSkin.png
+    external/sustain/Assets/SustainSkin.png external/sustain/Assets/SustainCap.png external/noisegate/Assets/GateSkin.png external/equalizer/Assets/EqSkin.png external/guitarpreamp/Assets/ValveSkin.png external/guitarpreamp/Assets/CircuitSkin.png external/guitarpreamp/Assets/HarmonicsSkin.png external/guitarpreamp/Assets/AnalyzerSkin.png external/guitarpreamp/Assets/MorphSkin.png
     external/valoria/Assets/OfficialSkin.png external/valoria/Assets/ValveOff.png external/valoria/Assets/ValveHot.png external/valoria/Assets/BoostOff.png)
   juce_add_gui_app(PedalBoard
     PRODUCT_NAME "PEDAL BOARD"
