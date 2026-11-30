@@ -90,7 +90,7 @@ int main() {
       CHECK(b.count() == 2); CHECK(b.pedal(0) == nullptr && b.pedal(4) && b.pedal(1)); CHECK(std::strcmp(b.pedal(4)->id(), "sustain") == 0); CHECK(b.pedal(4)->bypass.load()); CHECK(b.pedal(4)->get("sustain") == 77.f);
       CHECK(b.pedal(1)->get("mode") == 3.f); CHECK(b.pedal(1)->get("valve") == 1.f); CHECK(b.inGainDb.load() == 6.f); CHECK(b.outGainDb.load() == -3.f);
       Board c; c.prepare(FS, 256); juce::XmlElement outro("OUTRA_COISA"); CHECK(!loadState(c, outro));
-      auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\"><PEDAL slot=\"3\" id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL slot=\"3\" id=\"valoria\"/><PEDAL slot=\"9\" id=\"valoria\"/><PEDAL slot=\"1\" id=\"fantasma\"/></PEDALBOARD_STATE>");
+      auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\"><PEDAL slot=\"3\" id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL slot=\"3\" id=\"valoria\"/><PEDAL slot=\"99\" id=\"valoria\"/><PEDAL slot=\"1\" id=\"fantasma\"/></PEDALBOARD_STATE>");
       CHECK(loadState(c, *ruim)); CHECK(c.inGainDb.load() == 24.f); CHECK(c.count() == 1 && c.pedal(3)); CHECK(c.pedal(3)->get("trim") == 0.f); CHECK(c.pedal(3)->get("sustain") == 100.f);
       CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 2); }
     // 12) Trocar pedais com o audio rodando (outra thread): sem travar, sem estragar o sinal
