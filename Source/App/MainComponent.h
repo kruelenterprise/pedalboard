@@ -162,7 +162,10 @@ public:
         paintLeftList(g); paintHelpButton(g);
         for (int i : { 2, 3 }) { g.setColour(juce::Colours::black.withAlpha(0.55f)); g.fillRoundedRectangle(pbui::kNav[i], 14.f); }   // PRESETS e SETLISTS: ainda nao existem
         if (page == 0) paintBoardPage(g); else paintLibraryPage(g);
-        if (statusUntil > juce::Time::getMillisecondCounter()) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(20.f)); if (page == 0) g.drawText(status, 700, 142, 520, 30, juce::Justification::centredRight); else g.drawText(status, 390, 806, 1230, 28, juce::Justification::centredLeft); }
+        if (statusUntil > juce::Time::getMillisecondCounter()) {   // aviso discreto: etiqueta escura com borda (some sozinha)
+            const float w = std::min(1200.f, 46.f + 11.f * (float) status.length()); const bool top = page == 0; const float cx = top ? 960.f : 1000.f, y = top ? 138.f : 800.f, x = cx - w * 0.5f;
+            g.setColour(juce::Colour(0xf0121416)); g.fillRoundedRectangle(x, y, w, 36.f, 8.f); g.setColour(pbui::orange.withAlpha(.85f)); g.drawRoundedRectangle(x + .5f, y + .5f, w - 1.f, 35.f, 8.f, 1.6f);
+            g.setColour(juce::Colour(0xfff3ece0)); g.setFont(juce::FontOptions(19.f, juce::Font::bold)); g.drawText(status, juce::Rectangle<float>(x, y, w, 36.f), juce::Justification::centred); }
     }
     void paintOverChildren(juce::Graphics& g) override {
         if (dragSlot >= 0 && dragging && board.pedal(dragSlot)) {   // pedal sendo arrastado
