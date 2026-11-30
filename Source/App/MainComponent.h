@@ -35,7 +35,7 @@ public:
         search.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
         search.setColour(juce::TextEditor::textColourId, pbui::text); search.setColour(juce::TextEditor::highlightColourId, pbui::accent.withAlpha(0.4f)); search.setIndents(0, 6);
         search.onTextChange = [this] { repaint(); }; addChildComponent(search);
-        tooltip = std::make_unique<juce::TooltipWindow>(this, 600);
+        tooltip = std::make_unique<juce::TooltipWindow>(this, 600); tooltip->setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff15171a)); tooltip->setColour(juce::TooltipWindow::textColourId, juce::Colour(0xfff3ece0)); tooltip->setColour(juce::TooltipWindow::outlineColourId, juce::Colour(0xffc98a3c));
         loadIcons(); external.loadAll();                                                    // efeitos adicionados antes (VST3/AU) voltam para a biblioteca
         loadAppState(dataFile("pedalboard-state.xml"));
         auto saved = juce::parseXML(dataFile("pedalboard-audio.xml")); setAudioChannels(2, 2, saved.get());

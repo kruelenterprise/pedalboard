@@ -51,7 +51,7 @@ public:
         if (version() != applied) applyParams();
         rack.setPedalCC(cc64.load());
         rack.setHold(get("hold") >= 0.5f);
-        const bool multi = (int) get("routing") == 2;
+        const bool multi = false;   // MULTI-OUT nao existe na cadeia estereo do PEDAL BOARD (so no SUSTAIN avulso com 4+ saidas)
         struct Pub { SustainPedal* t; ~Pub() { t->mIn.store(t->rack.inputPeak()); t->mGr.store(t->rack.gainReductionDb()); t->mWet.store(t->rack.wetLevel()); t->mPedal.store(t->rack.pedalValue()); t->mEngaged.store(t->rack.sustainActive()); } } pub{ this };                    // Multi-Out: esquerda = compressor, direita = sustentado
         for (int i = 0; i < n; ++i) {
             const float x = 0.5f * (l[i] + r[i]);
@@ -77,7 +77,7 @@ private:
         p.sus.levelDb = 20.f * std::log10(std::max(v("level") / 100.f, 0.001f)); p.sus.riseMs = v("rise"); p.sus.tailMs = v("tail");
         p.sus.drift01 = v("drift") / 100.f; p.sus.shimmer01 = v("shimmer") / 100.f; p.sus.chorus01 = v("chorus") / 100.f;
         p.sus.damperMs = v("damper"); p.sus.layers = (int) std::lround(v("layers")); p.sus.lowPassHz = v("tone");
-        const int rt = (int) v("routing"); p.routing = rt == 0 ? sustain::Routing::Serial : (rt == 1 ? sustain::Routing::Parallel : sustain::Routing::MultiOut);
+        const int rt = (int) v("routing"); p.routing = rt == 1 ? sustain::Routing::Parallel : sustain::Routing::Serial;   // nunca MultiOut aqui
         rack.setParams(p);
     }
     sustain::Rack rack;
