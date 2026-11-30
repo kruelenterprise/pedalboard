@@ -257,6 +257,7 @@ public:
         return juce::String(!t1 && t2 && !t3 && changed ? "OK" : "FALHOU") + " t1=" + juce::String((int) t1) + " t2=" + juce::String((int) t2) + " t3=" + juce::String((int) t3); }
     juce::String timbreSelfTestLoad() { return juce::String(hasPedals() && !timbreChanged() ? "OK " : "FALHOU ") + juce::String(timbreNow().hashCode64()); }
     void slotsForTest(int n, int fill) { nSlotsUi = n; int k = 0; for (auto& e : pb::effects()) { if (k >= fill) break; board.insert(k == 0 ? 0 : (k == 1 ? n - 1 : 3), e.make()); ++k; } }
+    void insertForTest(const juce::String& id, int slot) { if (auto* e = pb::findEffect(id)) board.insert(slot, e->make()); }
     void openEditorForTest(int slot) { openEditor(slot); }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
 
@@ -543,6 +544,9 @@ private:
         auto closer = [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); };
         if (auto* vp = dynamic_cast<pb::ValoriaPedal*>(p)) {          // interface propria do VALORIA
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ValoriaHost>(*vp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1152.0 / 872.0, closer);
+            editorBounds = { 24, 118, 1624, 812 };
+        } else if (auto* vap = dynamic_cast<pb::ValvePedal*>(p)) {     // interface propria do VALVE ARCHITECT
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ValveHost>(*vap, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1672.0 / 941.0, closer);
             editorBounds = { 24, 118, 1624, 812 };
         } else if (auto* ep = dynamic_cast<pb::EqPedal*>(p)) {        // interface propria do MORPH-EQ
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::EqHost>(*ep, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1672.0 / 941.0, closer);

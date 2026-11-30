@@ -4,8 +4,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Os pedais vem dos repositorios proprios, como submodulos fixos em commits conhecidos:
-#   external/sustain  (kruelenterprise/sustain)   external/valoria  (kruelenterprise/valoria)   external/noisegate  (kruelenterprise/noisegate)   external/equalizer  (kruelenterprise/equalizer)
-foreach(dep sustain valoria noisegate equalizer)
+#   external/sustain  (kruelenterprise/sustain)   external/valoria  (kruelenterprise/valoria)   external/noisegate  (kruelenterprise/noisegate)   external/equalizer  (kruelenterprise/equalizer)   external/guitarpreamp  (kruelenterprise/guitarpreamp)
+foreach(dep sustain valoria noisegate equalizer guitarpreamp)
   if(NOT EXISTS ${CMAKE_SOURCE_DIR}/external/${dep}/Source)
     message(FATAL_ERROR "Falta external/${dep}. Rode: git submodule update --init")
   endif()
@@ -21,7 +21,7 @@ FetchContent_MakeAvailable(JUCE)
 # Nucleo: Board + adaptadores (o motor do VALORIA precisa do JUCE audio_basics).
 # So external/valoria/Source entra no caminho de include; o SUSTAIN e incluido por caminho relativo (os dois tem DSP/ToneStack.h).
 add_library(pedalboard_core INTERFACE)
-target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source external/noisegate/Source external/equalizer/Source external/equalizer/Source/EqApp)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
+target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source external/noisegate/Source external/equalizer/Source external/equalizer/Source/EqApp external/guitarpreamp/Source external/guitarpreamp/Source/ValveApp)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
 target_link_libraries(pedalboard_core INTERFACE juce::juce_audio_basics juce::juce_core juce::juce_recommended_config_flags)
 target_compile_definitions(pedalboard_core INTERFACE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 
@@ -67,7 +67,7 @@ option(PEDALBOARD_BUILD_APP "Compila o app PEDAL BOARD" ${_default_app})
 if(PEDALBOARD_BUILD_APP)
   # Imagens do app e das interfaces dos produtos (SUSTAIN e VALORIA), vindas dos submodulos. Nomes de arquivo nao colidem.
   juce_add_binary_data(pedalboard_skin SOURCES Assets/PedalboardSkin.png Assets/LibrarySkin.png Assets/Card_sustain.png Assets/Card_valoria.png Assets/Card_gate.png Assets/Card_equalizer.png
-    external/sustain/Assets/SustainSkin.png external/sustain/Assets/SustainCap.png external/noisegate/Assets/GateSkin.png external/equalizer/Assets/EqSkin.png
+    external/sustain/Assets/SustainSkin.png external/sustain/Assets/SustainCap.png external/noisegate/Assets/GateSkin.png external/equalizer/Assets/EqSkin.png external/guitarpreamp/Assets/ValveSkin.png
     external/valoria/Assets/OfficialSkin.png external/valoria/Assets/ValveOff.png external/valoria/Assets/ValveHot.png external/valoria/Assets/BoostOff.png)
   juce_add_gui_app(PedalBoard
     PRODUCT_NAME "PEDAL BOARD"

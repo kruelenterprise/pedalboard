@@ -4,6 +4,7 @@
 #include "ValoriaPedal.h"
 #include "GatePedal.h"
 #include "EqPedal.h"
+#include "ValvePedal.h"
 #include <functional>
 #include <string>
 #include <algorithm>
@@ -38,6 +39,7 @@ private:
         items.push_back({ "valoria", "VALORIA", "TUBE MULTI-DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValoriaPedal()); }, false });
         items.push_back({ "equalizer", "MORPH-EQ", "VACUUM TUBE PARAMETRIC EQ", Category::Equalizers, [] { return std::unique_ptr<Pedal>(new EqPedal()); }, false });
         items.push_back({ "gate", "PRECISION GATE", "NOISE GATE & SUPPRESSOR", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new GatePedal()); }, false });
+        items.push_back({ "valve", "VALVE ARCHITECT", "ADVANCED GUITAR TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new ValvePedal()); }, false });
     }
     std::vector<EffectInfo> items;
 };

@@ -7,10 +7,14 @@
 #include "Board/ValoriaPedal.h"
 #include "Board/GatePedal.h"
 #include "Board/EqPedal.h"
+#include "Board/ValvePedal.h"
 #include "EQ/EqEngine.h"          // MORPH EQ: nucleo, estado e pecas de interface entram antes, fora de namespace
 #include "EQ/Fft.h"
 #include "EqApp/EqUi.h"
 #include "EqApp/EqState.h"
+#include "Valve/Engine.h"         // VALVE ARCHITECT: nucleo e pecas de interface entram antes, fora de namespace
+#include "ValveApp/VaUi.h"
+#include "ValveApp/VaState.h"
 #include "Gate/GateEngine.h"       // PRECISION GATE: nucleo e pecas de interface entram antes, fora de namespace
 #include "GateApp/GateUi.h"
 #include "Sustain/MidiMap.h"        // tudo que as janelas dos produtos incluem tem de entrar ANTES, fora de namespace
@@ -36,6 +40,9 @@ namespace pbgate {
 }
 namespace pbeq {
 #include "EqApp/MainComponent.h"
+}
+namespace pbvalve {
+#include "ValveApp/MainComponent.h"
 }
 
 namespace pbpanel {
@@ -80,6 +87,22 @@ private:
     void timerCallback() override { sync(); panel->feedMeters(pedal.mIn.load(), pedal.mGr.load()); }
     static constexpr const char* knobIds[12] = { "trim", "threshold", "hysteresis", "range", "attack", "hold", "release", "schpf", "sclpf", "warmth", "blend", "output" };
     pb::GatePedal& pedal; std::unique_ptr<pbgate::MainComponent> panel;
+};
+
+// Painel do VALVE ARCHITECT (pre-amp valvulado). Mesma janela do produto, embutida; os parametros viram parametros do pedal.
+class ValveHost : public juce::Component, private juce::Timer {
+public:
+    ValveHost(pb::ValvePedal& p, std::function<bool()> bypassed, std::function<void()> toggleBypass) : pedal(p) {
+        panel = std::make_unique<pbvalve::MainComponent>(true); panel->setEmbedded(true); panel->onBypassToggle = std::move(toggleBypass); panel->isBypassed = std::move(bypassed);
+        panel->setParams(pedal.toParams()); panel->onParamsChanged = [this](const valve::ValveParams&) { changed = true; };
+        addAndMakeVisible(*panel); startTimerHz(20);
+    }
+    ~ValveHost() override { stopTimer(); sync(); }
+    void resized() override { panel->setBounds(getLocalBounds()); }
+    void sync() { if (changed) { changed = false; pedal.fromParams(panel->params()); } }
+private:
+    void timerCallback() override { sync(); static float pre[2048], post[2048]; const int n = pedal.drain(pre, post, 2048); float c = pedal.mCpu.load(); panel->feedMeters(pedal.mIn.load(), pedal.mOut.load(), c, pedal.latencySamples(), pedal.sampleRate(), post, pre, n); }
+    pb::ValvePedal& pedal; std::unique_ptr<pbvalve::MainComponent> panel; bool changed = false;
 };
 
 // Painel do MORPH-EQ (equalizador criativo). Mesma janela do produto, embutida; os parametros viram parametros do pedal.

@@ -10,3 +10,6 @@
 [submodule "external/equalizer"]
 	path = external/equalizer
 	url = https://github.com/kruelenterprise/equalizer
+[submodule "external/guitarpreamp"]
+	path = external/guitarpreamp
+	url = https://github.com/kruelenterprise/guitarpreamp
