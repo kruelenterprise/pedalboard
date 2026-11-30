@@ -190,6 +190,8 @@ public:
         if (page == 0) {
             for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p)) return board.pedal(i) ? (switchZone(i).contains(p) ? juce::String("Pedal de pe: liga/desliga o efeito (") + board.pedal(i)->name() + ")" : juce::String(board.pedal(i)->name()) + ": " + effectHelp(board.pedal(i)->name()) + "\nClique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : juce::String("Slot vazio: clique para escolher um efeito");
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) return snaps[(size_t) i].isEmpty() ? "Snapshot vazio: clique para gravar a cadeia atual aqui" : "Clique: chama este snapshot | Ctrl/botao direito: regrava com a cadeia atual";
+            if (addBtnRect().contains(p)) return juce::String::fromUTF8("ADD PEDAL: abre mais um slot na cadeia (ate 12)");
+            if (visibleSlots() > 6 && removeBtnRect().contains(p)) return juce::String::fromUTF8("REMOVE SLOT: tira o ultimo slot (precisa estar vazio). Para apagar um efeito, use o x no canto dele ou o botao direito");
             if (pbui::kKnob.contains(p)) return "Volume de saida (arraste; duplo clique = 0 dB)";
         }
         if (page != 0) { const auto infos = visibleEffects(); for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(toSkin(lastMouse))) return juce::String(infos[k]->name) + ": " + effectHelp(infos[k]->name) + juce::String::fromUTF8("\nClique para colocar na cadeia."); }
@@ -230,6 +232,7 @@ public:
             for (int i = 0; i < visibleSlots(); ++i) { if (!slotRect(i).contains(p)) continue;
                 if (!board.pedal(i)) { pendingSlot = i; category = -1; page = 1; flash("ESCOLHA UM EFEITO PARA O SLOT " + juce::String(i + 1)); pageChanged(); } return; }
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) { snapClick(i, e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown()); repaint(); return; }
+            if (visibleSlots() > 6 && removeBtnRect().contains(p)) { addPedalSlot(true); return; }
             if (addBtnRect().contains(p)) { addPedalSlot(e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown()); return; }
         } else {
             const auto infos = visibleEffects();
@@ -287,6 +290,7 @@ private:
     }
     int firstFreeVisible() const { const int n = visibleSlots(); for (int i = 0; i < n; ++i) if (!board.pedal(i)) return i; return -1; }
     pbui::R addBtnRect() const { return visibleSlots() > 6 ? pbui::R(802, 646, 364, 48) : pbui::kAddBtn; }
+    pbui::R removeBtnRect() const { const auto a = addBtnRect(); return { a.getRight() + 14.f, a.getY(), 230.f, a.getHeight() }; }
     void addPedalSlot(bool remove) {
         if (remove) { const int n = visibleSlots(); if (n > 6 && !board.pedal(n - 1)) { nSlotsUi = n - 1; flash("SLOT REMOVIDO: " + juce::String(n - 1) + " SLOTS"); } else flash(n <= 6 ? "MINIMO DE 6 SLOTS" : "ESVAZIE O ULTIMO SLOT PARA REMOVER"); repaint(); return; }
         if (visibleSlots() >= pb::Board::kSlots) { flash("MAXIMO DE " + juce::String(pb::Board::kSlots) + " PEDAIS NA CADEIA", 3000); return; }
@@ -334,6 +338,13 @@ private:
         g.fillEllipse(r.getX() + 16.f, r.getCentreY() - 14.f, 28.f, 28.f); g.setColour(juce::Colour(0xff0d0f11)); g.setFont(juce::FontOptions(22.f, juce::Font::bold)); g.drawText("?", juce::Rectangle<float>(r.getX() + 16.f, r.getCentreY() - 14.f, 28.f, 28.f), juce::Justification::centred);
         g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.08f)); g.drawText("AJUDA", r.withTrimmedLeft(60.f), juce::Justification::centredLeft);
     }
+    void drawRemoveSlotButton(juce::Graphics& g, pbui::R r) {
+        const int n = visibleSlots(); const bool ok = n > 6 && !board.pedal(n - 1);
+        g.setColour(juce::Colour(0xff121416)); g.fillRoundedRectangle(r, 14.f);
+        juce::Path rr; rr.addRoundedRectangle(r.reduced(2.f), 14.f); juce::Path dashed; const float dl[] = { 7.f, 6.f }; juce::PathStrokeType(2.f).createDashedStroke(dashed, rr, dl, 2);
+        g.setColour(juce::Colours::white.withAlpha(ok ? 0.85f : 0.3f)); g.fillPath(dashed);
+        g.setColour(ok ? juce::Colour(0xffff6a4a) : pbui::dim); g.setFont(juce::FontOptions(22.f).withKerningFactor(0.06f)); g.drawText(juce::String::fromUTF8("\xe2\x88\x92 REMOVE SLOT"), r, juce::Justification::centred);
+    }
     void drawAddPedalButton(juce::Graphics& g, pbui::R r) {
         g.setColour(juce::Colour(0xff121416)); g.fillRoundedRectangle(r, 14.f);
         juce::Path rr; rr.addRoundedRectangle(r.reduced(2.f), 14.f); juce::Path dashed; const float dl[] = { 7.f, 6.f }; juce::PathStrokeType(2.f).createDashedStroke(dashed, rr, dl, 2);
@@ -361,7 +372,7 @@ private:
         const auto f = slotRect(0), l = slotRect(n - 1); const juce::Point<float> inP(f.getX() - 62.f, f.getCentreY()), outP(l.getRight() + 62.f, l.getCentreY());
         g.setColour(orange); g.drawEllipse(inP.x - 14, inP.y - 14, 28, 28, 3.f); g.drawEllipse(outP.x - 14, outP.y - 14, 28, 28, 3.f); wire({ inP.x + 14, inP.y }, { f.getX(), f.getCentreY() }); wire({ l.getRight(), l.getCentreY() }, { outP.x - 14, outP.y });
         g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f)); g.drawText("IN", (int) inP.x - 24, (int) inP.y + 18, 48, 22, juce::Justification::centred); g.drawText("OUT", (int) outP.x - 24, (int) outP.y + 18, 48, 22, juce::Justification::centred);
-        drawAddPedalButton(g, addBtnRect());
+        drawAddPedalButton(g, addBtnRect()); drawRemoveSlotButton(g, removeBtnRect());
     }
     void paintBoardPage(juce::Graphics& g) {
         cover(g, { 1330, 140, 300, 34 }); g.setColour(pbui::text); g.setFont(juce::FontOptions(19.f).withKerningFactor(0.08f));
