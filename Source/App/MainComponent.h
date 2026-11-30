@@ -413,17 +413,19 @@ private:
         g.drawFittedText("IN: " + inName, 1408, 833, 116, 18, juce::Justification::centredLeft, 1, 0.7f); g.drawFittedText("OUT: " + outName, 1408, 852, 116, 18, juce::Justification::centredLeft, 1, 0.7f);
         drawKnob(g);
     }
-    void drawKnob(juce::Graphics& g) {   // volume de saida: o anel laranja acompanha o giro (0 dB no topo; -24 a +24 dB nos lados)
+    void drawKnob(juce::Graphics& g) {   // volume de saida: arco fino acompanha o giro (0 dB no topo; -24 a +24 dB nos lados). Sem brilho.
         const auto c = pbui::kKnob.getCentre(); const float db = board.outGainDb.load(); const float pi = juce::MathConstants<float>::pi;
-        g.setColour(juce::Colour(0xff0c0d0e)); g.fillEllipse(c.x - 50, c.y - 50, 100, 100);
-        const float rr = 46.f, lim = pi * 0.75f; juce::Path track; track.addCentredArc(c.x, c.y, rr, rr, 0.f, -lim, lim, true);
-        g.setColour(pbui::orange.withAlpha(0.20f)); g.strokePath(track, juce::PathStrokeType(5.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        { juce::Graphics::ScopedSaveState ss(g); juce::Path clip; clip.addRectangle(pbui::R(1506, 770, 150, 134)); g.reduceClipRegion(clip);
+          g.setColour(sample(skinBoard, pbui::R(1510, 776, 12, 12))); g.fillEllipse(c.x - 62, c.y - 62, 124, 124); }   // apaga o brilho laranja que vem na arte de fundo
+        const float rr = 44.f, lim = pi * 0.75f; juce::Path track; track.addCentredArc(c.x, c.y, rr, rr, 0.f, -lim, lim, true);
+        g.setColour(juce::Colour(0xff2b2d30)); g.strokePath(track, juce::PathStrokeType(3.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         const float ang = juce::jlimit(-1.f, 1.f, db / 24.f) * lim; juce::Path lit; lit.addCentredArc(c.x, c.y, rr, rr, 0.f, std::min(0.f, ang), std::max(0.f, ang), true);
-        g.setColour(pbui::orange.withAlpha(0.35f)); g.strokePath(lit, juce::PathStrokeType(10.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour(pbui::orange); g.strokePath(lit, juce::PathStrokeType(5.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour(pbui::orange.withAlpha(0.7f)); g.fillEllipse(c.x - 2.5f, c.y - rr - 2.5f, 5.f, 5.f);   // marca do 0 dB
-        juce::ColourGradient grad(juce::Colour(0xffa9a7a2), c.x - 20, c.y - 24, juce::Colour(0xff2a2b2d), c.x + 24, c.y + 28, false); g.setGradientFill(grad); g.fillEllipse(c.x - 33, c.y - 33, 66, 66);
-        g.setColour(pbui::orange); juce::Path tick; tick.addRoundedRectangle(-2.5f, -30.f, 5.f, 18.f, 2.f); g.fillPath(tick, juce::AffineTransform::rotation(ang).translated(c.x, c.y));
+        const auto soft = juce::Colour(0xffc98a3c);   // ambar discreto
+        g.setColour(soft); g.strokePath(lit, juce::PathStrokeType(3.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(juce::Colour(0xff6b6e72)); g.fillEllipse(c.x - 1.5f, c.y - rr - 1.5f, 3.f, 3.f);   // marca do 0 dB
+        juce::ColourGradient grad(juce::Colour(0xff8d8f93), c.x - 20, c.y - 24, juce::Colour(0xff1d1e20), c.x + 24, c.y + 28, false); g.setGradientFill(grad); g.fillEllipse(c.x - 33, c.y - 33, 66, 66);
+        g.setColour(juce::Colour(0xff050506)); g.drawEllipse(c.x - 33, c.y - 33, 66, 66, 1.5f);
+        g.setColour(soft); juce::Path tick; tick.addRoundedRectangle(-1.5f, -28.f, 3.f, 14.f, 1.5f); g.fillPath(tick, juce::AffineTransform::rotation(ang).translated(c.x, c.y));
     }
     static void meterBar(juce::Graphics& g, pbui::R b, float peak) {
         g.setColour(juce::Colour(0xff15181a)); g.fillRoundedRectangle(b, 3.f); const float db = juce::Decibels::gainToDecibels(peak, -60.f), f = juce::jlimit(0.f, 1.f, (db + 60.f) / 60.f);
