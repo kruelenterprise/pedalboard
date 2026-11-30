@@ -124,6 +124,16 @@ int main() {
     { auto lvl = [&](const char* id, float v) { auto b = makeBoard(false); sus(*b).set("comp", 0); val(*b).set("mode", 2); if (id) val(*b).set(id, v); auto y = run(*b, 4.0, 0.3); return dbf(rms(y, 2, 3)); };
       const double base = lvl(nullptr, 0), o = lvl("output", -9.f) - base, in = lvl("input", 9.f) - base, pa = lvl("preamp", 9.f) - base, m = lvl("master", 8.f) - base;
       std::printf("VALORIA->SUSTAIN INFINITE (nivel apos o nivelador): SAIDA -9 dB => %+.1f dB | ENTRADA +9 dB => %+.1f | PRE-AMP 9 => %+.1f | MASTER 8 => %+.1f\n", o, in, pa, m); CHECK(std::fabs(o) < 3.0); }
+    // 17) (diagnostico) VALORIA: energia por banda de oitava na saida, relativa a banda de 1-2 kHz, para ruido rosa (corpo/lama = muita energia em 200-500 Hz)
+    { auto bands = [&](int mode, bool valve, double* out, float pres = 5.f, float tre = 5.f, float res = 5.f, float mid = 5.f) { ValoriaPedal v; v.prepare(FS, 256); v.set("mode", (float) mode); v.set("presence", pres); v.set("treble", tre); v.set("resonance", res); v.set("mid", mid); v.set("valve", valve ? 1.f : 0.f); const int N = (int) (3 * FS); std::vector<float> y; y.reserve((size_t) N); std::vector<float> l(256), r(256);
+          std::uint32_t sd = 7; float b0 = 0, b1 = 0, b2 = 0;
+          for (int blk = 0; blk < N / 256; ++blk) { for (int i = 0; i < 256; ++i) { sd = sd * 1664525u + 1013904223u; const float w = ((sd >> 9) / 8388608.f - 1.f); b0 = 0.99765f * b0 + w * 0.0990460f; b1 = 0.96300f * b1 + w * 0.2965164f; b2 = 0.57000f * b2 + w * 1.0526913f; l[(size_t) i] = r[(size_t) i] = 0.12f * (b0 + b1 + b2 + w * 0.1848f) * 0.25f; }
+              v.process(l.data(), r.data(), 256); y.insert(y.end(), l.begin(), l.end()); }
+          const double edges[7] = { 100, 250, 500, 1000, 2000, 4000, 8000 };
+          for (int k = 0; k < 6; ++k) { double e = 0; for (double f = edges[k]; f < edges[k + 1]; f *= 1.07) { double re = 0, im = 0; for (size_t i = (size_t) FS; i < y.size(); ++i) { const double ph = 2 * M_PI * f * (double) i / FS; re += y[i] * std::cos(ph); im += y[i] * std::sin(ph); } e += re * re + im * im; } out[k] = e; }
+          const double ref = out[3]; for (int k = 0; k < 6; ++k) out[k] = 10 * std::log10(out[k] / ref + 1e-12); };
+      for (int m = 2; m < 5; ++m) { double o[6]; bands(m, false, o, 8.f, 6.5f, m == 4 ? 3.f : 5.f); std::printf("VALORIA modo %d com PRESENCE 8, TREBLE 6.5%s (dB rel. 1-2 kHz): 100-250 %+5.1f | 250-500 %+5.1f | 500-1k %+5.1f | 2-4k %+5.1f | 4-8k %+5.1f\n", m, m == 4 ? ", RESONANCE 3" : "", o[0], o[1], o[2], o[4], o[5]); }
+      for (int m = 0; m < 5; ++m) { double o[6]; bands(m, false, o); std::printf("VALORIA modo %d (dB rel. 1-2 kHz): 100-250 %+5.1f | 250-500 %+5.1f | 500-1k %+5.1f | 1-2k %+5.1f | 2-4k %+5.1f | 4-8k %+5.1f\n", m, o[0], o[1], o[2], o[3], o[4], o[5]); } }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
