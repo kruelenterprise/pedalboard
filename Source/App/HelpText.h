@@ -3,7 +3,7 @@
 inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 
 1) COMO MONTAR O SEU TIMBRE
-- A guitarra entra pela esquerda (IN) e o som sai pela direita (OUT). Os efeitos ficam em 6 espacos (slots), na ordem em que o sinal passa: o da esquerda processa primeiro.
+- A guitarra entra pela esquerda (IN) e o som sai pela direita (OUT). Os efeitos ficam em espacos (slots): 6 no inicio, ate 12 com o botao ADD PEDAL (clique com Ctrl ou botao direito nele remove o ultimo slot vazio), na ordem em que o sinal passa: o da esquerda processa primeiro.
 - Abra EFFECTS LIBRARY e clique num efeito: ele entra no primeiro slot livre. Se voce clicou antes num slot vazio (+), ele entra naquele slot.
 - Cada clique adiciona UM efeito. Arraste um pedal para outro slot para trocar a ordem. O x no canto do pedal remove. Botao direito (ou Ctrl+clique) abre um menu.
 - A ordem muda o som: distorcao antes ou depois do compressor soam bem diferentes.

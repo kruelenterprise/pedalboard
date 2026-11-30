@@ -46,11 +46,11 @@ int main() {
       ValoriaPedal v; CHECK(v.indexOf("valve") >= 0); v.set("mode", 9.f); CHECK(v.get("mode") == 4.f); }
     // 3) Slots: inserir, remover, trocar, cadeia cheia, slots invalidos
     { Board b; b.prepare(FS, 256); CHECK(b.count() == 0);
-      CHECK(b.insert(2, std::make_unique<SustainPedal>())); CHECK(!b.insert(2, std::make_unique<ValoriaPedal>())); CHECK(!b.insert(-1, std::make_unique<ValoriaPedal>())); CHECK(!b.insert(6, std::make_unique<ValoriaPedal>())); CHECK(!b.insert(0, nullptr));
+      CHECK(b.insert(2, std::make_unique<SustainPedal>())); CHECK(!b.insert(2, std::make_unique<ValoriaPedal>())); CHECK(!b.insert(-1, std::make_unique<ValoriaPedal>())); CHECK(!b.insert(Board::kSlots, std::make_unique<ValoriaPedal>())); CHECK(!b.insert(0, nullptr));
       CHECK(b.count() == 1); CHECK(b.pedal(2) && b.pedal(0) == nullptr && b.pedal(9) == nullptr);
       CHECK(b.insertFirstFree(std::make_unique<ValoriaPedal>()) == 0); CHECK(b.count() == 2);
       CHECK(b.swapSlots(0, 2)); CHECK(std::strcmp(b.pedal(0)->id(), "sustain") == 0 && std::strcmp(b.pedal(2)->id(), "valoria") == 0);
-      CHECK(b.swapSlots(0, 5)); CHECK(b.pedal(0) == nullptr && b.pedal(5) != nullptr); CHECK(!b.swapSlots(0, 6));
+      CHECK(b.swapSlots(0, 5)); CHECK(b.pedal(0) == nullptr && b.pedal(5) != nullptr); CHECK(!b.swapSlots(0, Board::kSlots));
       for (int i = 0; i < 10; ++i) b.insertFirstFree(std::make_unique<ValoriaPedal>()); CHECK(b.count() == Board::kSlots); CHECK(b.insertFirstFree(std::make_unique<ValoriaPedal>()) == -1);
       auto r = b.remove(3); CHECK(r != nullptr); CHECK(b.remove(3) == nullptr); CHECK(b.remove(77) == nullptr); CHECK(b.count() == Board::kSlots - 1); b.clear(); CHECK(b.count() == 0); }
     // 4) Bypass de tudo = passagem exata (apos o crossfade); e o pedal ligado muda o sinal

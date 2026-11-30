@@ -1,5 +1,5 @@
 #pragma once
-// PEDAL BOARD - cadeia de ate 6 pedais em slots: guitarra -> [slot 1] -> ... -> [slot 6] -> saida. Slots vazios deixam o sinal passar.
+// PEDAL BOARD - cadeia de ate 12 pedais em slots: guitarra -> [slot 1] -> ... -> [slot 6] -> saida. Slots vazios deixam o sinal passar.
 // Inserir/remover/trocar pedais pode ser feito com o audio rodando: a interface troca os ponteiros por um instante sob SpinLock
 // (a alocacao e o prepare() acontecem ANTES, fora do lock); a thread de audio usa try-lock e, no raro bloco em que a interface
 // esta trocando, deixa o sinal passar sem processar (um bloco). Nada de alocacao nem espera no caminho de audio.
@@ -11,7 +11,7 @@ namespace pb {
 
 class Board {
 public:
-    static constexpr int kSlots = 6;
+    static constexpr int kSlots = 12;   // capacidade; a interface mostra 6 e cresce com ADD PEDAL
 
     // ---- estrutura (thread da interface)
     int count() const { int n = 0; for (auto& s : slots) n += s ? 1 : 0; return n; }

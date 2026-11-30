@@ -81,7 +81,7 @@ public:
 
     // TIMBRE (a cadeia de efeitos com todos os ajustes): so e gravado quando o usuario escolhe SALVAR ao fechar; volta sozinho ao abrir.
     juce::String timbreNow() const { return pb::saveState(board)->toString(); }
-    bool hasPedals() const { for (int i = 0; i < 6; ++i) if (board.pedal(i)) return true; return false; }
+    bool hasPedals() const { for (int i = 0; i < pb::Board::kSlots; ++i) if (board.pedal(i)) return true; return false; }
     bool timbreChanged() const { return hasPedals() ? timbreNow() != timbreSaved : timbreSaved.isNotEmpty(); }
     bool saveTimbre() {
         const auto f = dataFile("pedalboard-timbre.xml");
@@ -111,14 +111,14 @@ public:
     }
     // ---------------------------------------------------------------- estado (cadeia atual + snapshots + canal de entrada)
     bool saveAppState(const juce::File& f) const {
-        juce::XmlElement x("PEDALBOARD_APP"); x.setAttribute("canalEntrada", inputChannel.load()); x.setAttribute("snapAtual", currentSnap);
+        juce::XmlElement x("PEDALBOARD_APP"); x.setAttribute("canalEntrada", inputChannel.load()); x.setAttribute("slotsUi", nSlotsUi); x.setAttribute("snapAtual", currentSnap);
         x.addChildElement(pb::saveState(board).release());
         for (int i = 0; i < 6; ++i) if (snaps[(size_t) i].isNotEmpty()) { auto* e = x.createNewChildElement("SNAP"); e->setAttribute("n", i); e->setAttribute("estado", snaps[(size_t) i]); }
         return x.writeTo(f);
     }
     bool loadAppState(const juce::File& f) {
         auto x = juce::parseXML(f); if (!x || !x->hasTagName("PEDALBOARD_APP")) return false;
-        loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 1))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1));
+        nSlotsUi = juce::jlimit(6, pb::Board::kSlots, x->getIntAttribute("slotsUi", 6)); loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 1))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1));
         if (auto* st = x->getChildByName("PEDALBOARD_STATE")) {   // a cadeia NAO volta sozinha: o pedal board abre vazio e o usuario chama um snapshot; so os ganhos voltam
             board.inGainDb.store((float) juce::jlimit(-24.0, 24.0, st->getDoubleAttribute("entradaDb", 0.0))); board.outGainDb.store((float) juce::jlimit(-24.0, 24.0, st->getDoubleAttribute("saidaDb", 0.0))); }
         for (auto* e : x->getChildWithTagNameIterator("SNAP")) { const int n = e->getIntAttribute("n", -1); if (n >= 0 && n < 6) snaps[(size_t) n] = e->getStringAttribute("estado"); }
@@ -188,7 +188,7 @@ public:
         if (pbui::kNav[2].contains(p) || pbui::kNav[3].contains(p)) return "Em breve";
         if (pbui::kNav[4].contains(p)) return "Audio, MIDI e entrada da guitarra";
         if (page == 0) {
-            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p)) return board.pedal(i) ? (switchZone(i).contains(p) ? juce::String("Pedal de pe: liga/desliga o efeito (") + board.pedal(i)->name() + ")" : juce::String(board.pedal(i)->name()) + ": " + effectHelp(board.pedal(i)->name()) + "\nClique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : juce::String("Slot vazio: clique para escolher um efeito");
+            for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p)) return board.pedal(i) ? (switchZone(i).contains(p) ? juce::String("Pedal de pe: liga/desliga o efeito (") + board.pedal(i)->name() + ")" : juce::String(board.pedal(i)->name()) + ": " + effectHelp(board.pedal(i)->name()) + "\nClique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : juce::String("Slot vazio: clique para escolher um efeito");
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) return snaps[(size_t) i].isEmpty() ? "Snapshot vazio: clique para gravar a cadeia atual aqui" : "Clique: chama este snapshot | Ctrl/botao direito: regrava com a cadeia atual";
             if (pbui::kKnob.contains(p)) return "Volume de saida (arraste; duplo clique = 0 dB)";
         }
@@ -202,7 +202,7 @@ public:
         lastMouse = e.getPosition(); dragSlot = -1; dragging = false; knobDrag = false; if (editor || setup) return;
         const auto p = toSkin(e.getPosition());
         if (page == 0) {
-            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p) && board.pedal(i)) {
+            for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p) && board.pedal(i)) {
                 if (e.mods.isPopupMenu()) { slotMenu(i); return; }                                   // botao direito / Ctrl+clique: menu (o aviso de menu so e confiavel no mouseDown)
                 dragSlot = i; dragStart = e.getPosition(); return; }
             if (pbui::kKnob.getCentre().getDistanceFrom(p) < 50.f) { knobDrag = true; knobStartDb = board.outGainDb.load(); knobStartY = e.getPosition().y;
@@ -219,7 +219,7 @@ public:
         if (knobDrag) { knobDrag = false; return; }
         if (editor || setup) return;
         if (dragSlot >= 0) { const int from = dragSlot; const bool wasDrag = dragging; dragSlot = -1; dragging = false; repaint();
-            if (wasDrag) { for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p) && i != from) { board.swapSlots(from, i); return; } return; }
+            if (wasDrag) { for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p) && i != from) { board.swapSlots(from, i); return; } return; }
             if (closeCross(from).contains(p)) { removeSlot(from); return; }                           // x no canto do pedal: remover
             if (switchZone(from).contains(p)) toggleBypass(from); else openEditor(from);        // so o pedal de pe liga/desliga; o resto abre o painel
             return; }
@@ -227,10 +227,10 @@ public:
         for (int i = 0; i < 5; ++i) if (pbui::kNav[i].contains(p)) { navClick(i); return; }
         if (hitRowIndex(p) >= -1 && hitRowIndex(p) != -2) { setCategory(hitRowIndex(p)); return; }
         if (page == 0) {
-            for (int i = 0; i < 6; ++i) { if (!pbui::kSlotRect[i].contains(p)) continue;
+            for (int i = 0; i < visibleSlots(); ++i) { if (!slotRect(i).contains(p)) continue;
                 if (!board.pedal(i)) { pendingSlot = i; category = -1; page = 1; flash("ESCOLHA UM EFEITO PARA O SLOT " + juce::String(i + 1)); pageChanged(); } return; }
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) { snapClick(i, e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown()); repaint(); return; }
-            if (pbui::kAddBtn.contains(p)) { pendingSlot = -1; page = 1; pageChanged(); return; }
+            if (addBtnRect().contains(p)) { addPedalSlot(e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown()); return; }
         } else {
             const auto infos = visibleEffects();
             for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(p)) {
@@ -248,6 +248,7 @@ public:
         const bool changed = snaps[0] != a; snapClick(0, false);   // desliga: cadeia alterada -> mantida como esta
         return juce::String(!t1 && t2 && !t3 && changed ? "OK" : "FALHOU") + " t1=" + juce::String((int) t1) + " t2=" + juce::String((int) t2) + " t3=" + juce::String((int) t3); }
     juce::String timbreSelfTestLoad() { return juce::String(hasPedals() && !timbreChanged() ? "OK " : "FALHOU ") + juce::String(timbreNow().hashCode64()); }
+    void slotsForTest(int n, int fill) { nSlotsUi = n; int k = 0; for (auto& e : pb::effects()) { if (k >= fill) break; board.insert(k == 0 ? 0 : (k == 1 ? n - 1 : 3), e.make()); ++k; } }
     void openEditorForTest(int slot) { openEditor(slot); }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
 
@@ -275,8 +276,24 @@ private:
         std::sort(v.begin(), v.end(), [](auto* a, auto* b) { return juce::String(a->name).compareIgnoreCase(b->name) < 0; });
         return v;
     }
-    static juce::Rectangle<float> switchZone(int slot) { const auto r = pbui::kSlotRect[slot]; return { r.getCentreX() - 30.f, r.getY() + kSwitchY - 30.f, 60.f, 60.f }; }   // circulo do pedal de pe
-    static pbui::R closeCross(int slot) { const auto r = pbui::kSlotRect[slot]; return { r.getRight() - 38.f, r.getY() + 5.f, 24.f, 24.f }; }
+    // ---- layout da cadeia: ate 6 slots = arte original; 7..12 = duas fileiras (refeitas aqui, em escala)
+    int nSlotsUi = 6;                                   // slots visiveis (6..12); cresce com ADD PEDAL
+    int visibleSlots() const { int n = std::clamp(nSlotsUi, 6, pb::Board::kSlots); for (int i = pb::Board::kSlots - 1; i >= n; --i) if (board.pedal(i)) { n = i + 1; break; } return n; }
+    float slotScale() const { return visibleSlots() > 6 ? 0.8f : 1.f; }
+    pbui::R slotRect(int i) const {
+        const int n = visibleSlots(); if (n <= 6) return pbui::kSlotRect[i];
+        const int perRow = (n + 1) / 2, row = i / perRow, col = i % perRow; const float w = 150.f * 0.8f, h = 232.f * 0.8f;
+        return { 446.f + (1108.f - w) * (float) col / (float) (perRow - 1), 212.f + (float) row * (h + 24.f), w, h };
+    }
+    int firstFreeVisible() const { const int n = visibleSlots(); for (int i = 0; i < n; ++i) if (!board.pedal(i)) return i; return -1; }
+    pbui::R addBtnRect() const { return visibleSlots() > 6 ? pbui::R(802, 646, 364, 48) : pbui::kAddBtn; }
+    void addPedalSlot(bool remove) {
+        if (remove) { const int n = visibleSlots(); if (n > 6 && !board.pedal(n - 1)) { nSlotsUi = n - 1; flash("SLOT REMOVIDO: " + juce::String(n - 1) + " SLOTS"); } else flash(n <= 6 ? "MINIMO DE 6 SLOTS" : "ESVAZIE O ULTIMO SLOT PARA REMOVER"); repaint(); return; }
+        if (visibleSlots() >= pb::Board::kSlots) { flash("MAXIMO DE " + juce::String(pb::Board::kSlots) + " PEDAIS NA CADEIA", 3000); return; }
+        nSlotsUi = visibleSlots() + 1; flash("PEDAL ADICIONADO: " + juce::String(nSlotsUi) + " SLOTS. Clique no slot vazio para escolher o efeito.", 3500); repaint();
+    }
+    juce::Rectangle<float> switchZone(int slot) const { const auto r = slotRect(slot); const float k = slotScale(); return { r.getCentreX() - 30.f * k, r.getY() + kSwitchY * k - 30.f * k, 60.f * k, 60.f * k }; }   // circulo do pedal de pe
+    pbui::R closeCross(int slot) const { const auto r = slotRect(slot); const float k = slotScale(); return { r.getRight() - 38.f * k, r.getY() + 5.f * k, 24.f * k, 24.f * k }; }
     static constexpr float kSwitchY = 204.f, kLedY = 179.f;   // dentro do cartao de 150 x 232: centro do pedal de pe e do LED (ver docs/ICONES.md)
     // Icones dos pedais: arquivos PNG em ~/Library/Application Support/PEDALBOARD/icons/<id>.png (sem mexer no codigo). Ver docs/ICONES.md.
     static juce::String iconName(const std::string& id) { return juce::File::createLegalFileName(juce::String(id).replaceCharacter(':', '_')) + ".png"; }
@@ -317,20 +334,53 @@ private:
         g.fillEllipse(r.getX() + 16.f, r.getCentreY() - 14.f, 28.f, 28.f); g.setColour(juce::Colour(0xff0d0f11)); g.setFont(juce::FontOptions(22.f, juce::Font::bold)); g.drawText("?", juce::Rectangle<float>(r.getX() + 16.f, r.getCentreY() - 14.f, 28.f, 28.f), juce::Justification::centred);
         g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.08f)); g.drawText("AJUDA", r.withTrimmedLeft(60.f), juce::Justification::centredLeft);
     }
+    void drawAddPedalButton(juce::Graphics& g, pbui::R r) {
+        g.setColour(juce::Colour(0xff121416)); g.fillRoundedRectangle(r, 14.f);
+        juce::Path rr; rr.addRoundedRectangle(r.reduced(2.f), 14.f); juce::Path dashed; const float dl[] = { 7.f, 6.f }; juce::PathStrokeType(2.f).createDashedStroke(dashed, rr, dl, 2);
+        g.setColour(juce::Colours::white.withAlpha(0.85f)); g.fillPath(dashed);
+        g.setColour(pbui::orange); g.setFont(juce::FontOptions(26.f).withKerningFactor(0.06f)); g.drawText("+ ADD PEDAL", r, juce::Justification::centred);
+    }
+    // 7..12 slots: refaz a area da cadeia (fundo, fios, IN/OUT, molduras vazias) em duas fileiras
+    void paintBigChain(juce::Graphics& g, int n) {
+        cover(g, { 374, 196, 1280, 440 }); cover(g, pbui::kAddBtn.expanded(6.f));
+        const auto orange = pbui::orange; const int perRow = (n + 1) / 2;
+        auto wire = [&](juce::Point<float> a, juce::Point<float> b) { g.setColour(orange); g.drawLine(a.x, a.y, b.x, b.y, 3.f); g.fillEllipse(a.x - 5, a.y - 5, 10, 10); g.fillEllipse(b.x - 5, b.y - 5, 10, 10); };
+        for (int i = 0; i < n; ++i) {
+            const auto r = slotRect(i); const bool lastInRow = (i % perRow) == perRow - 1;
+            if (i + 1 < n && !lastInRow) wire({ r.getRight(), r.getCentreY() }, { slotRect(i + 1).getX(), r.getCentreY() });
+            if (!board.pedal(i)) {   // moldura vazia
+                g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(r, 14.f); g.setColour(pbui::silver.withAlpha(0.55f)); g.drawRoundedRectangle(r.reduced(1.5f), 14.f, 2.5f);
+                juce::Path rr; rr.addRoundedRectangle(r.reduced(14.f), 10.f); juce::Path dashed; const float dl[] = { 5.f, 5.f }; juce::PathStrokeType(1.4f).createDashedStroke(dashed, rr, dl, 2);
+                g.setColour(orange.withAlpha(0.8f)); g.fillPath(dashed); g.setFont(juce::FontOptions(40.f)); g.drawText("+", r, juce::Justification::centred); }
+        }
+        // ligacao da 1a fileira para a 2a: fio sai do fim da fileira 1, desce e entra no inicio da fileira 2
+        const auto e1 = slotRect(perRow - 1), s2 = slotRect(perRow); const float yb = (e1.getBottom() + s2.getY()) * 0.5f;
+        g.setColour(orange); juce::Path pth; pth.startNewSubPath(e1.getRight(), e1.getCentreY()); pth.lineTo(e1.getRight() + 22.f, e1.getCentreY()); pth.lineTo(e1.getRight() + 22.f, yb); pth.lineTo(s2.getX() - 22.f, yb); pth.lineTo(s2.getX() - 22.f, s2.getCentreY()); pth.lineTo(s2.getX(), s2.getCentreY());
+        g.strokePath(pth, juce::PathStrokeType(3.f));
+        // IN e OUT
+        const auto f = slotRect(0), l = slotRect(n - 1); const juce::Point<float> inP(f.getX() - 62.f, f.getCentreY()), outP(l.getRight() + 62.f, l.getCentreY());
+        g.setColour(orange); g.drawEllipse(inP.x - 14, inP.y - 14, 28, 28, 3.f); g.drawEllipse(outP.x - 14, outP.y - 14, 28, 28, 3.f); wire({ inP.x + 14, inP.y }, { f.getX(), f.getCentreY() }); wire({ l.getRight(), l.getCentreY() }, { outP.x - 14, outP.y });
+        g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f)); g.drawText("IN", (int) inP.x - 24, (int) inP.y + 18, 48, 22, juce::Justification::centred); g.drawText("OUT", (int) outP.x - 24, (int) outP.y + 18, 48, 22, juce::Justification::centred);
+        drawAddPedalButton(g, addBtnRect());
+    }
     void paintBoardPage(juce::Graphics& g) {
         cover(g, { 1330, 140, 300, 34 }); g.setColour(pbui::text); g.setFont(juce::FontOptions(19.f).withKerningFactor(0.08f));
-        g.drawText(juce::String(board.count()) + " EFFECTS  -  6 SLOTS", 1230, 140, 396, 34, juce::Justification::centredRight);
-        for (int i = 0; i < 6; ++i) {
-            const auto r = pbui::kSlotRect[i];
-            if (dragging && dragSlot >= 0 && pbui::kSlotRect[i].contains(toSkin(dragPos)) && i != dragSlot) { g.setColour(pbui::orange.withAlpha(0.25f)); g.fillRoundedRectangle(r.expanded(4), 12.f); }
+        g.drawText(juce::String(board.count()) + " EFFECTS  -  " + juce::String(visibleSlots()) + " SLOTS", 1230, 140, 396, 34, juce::Justification::centredRight);
+        const int nVis = visibleSlots();
+        if (nVis > 6) paintBigChain(g, nVis);
+        else { cover(g, addBtnRect().expanded(4.f)); drawAddPedalButton(g, addBtnRect()); }
+        for (int i = 0; i < nVis; ++i) {
+            const auto r = slotRect(i);
+            if (dragging && dragSlot >= 0 && slotRect(i).contains(toSkin(dragPos)) && i != dragSlot) { g.setColour(pbui::orange.withAlpha(0.25f)); g.fillRoundedRectangle(r.expanded(4), 12.f); }
             if (auto* p = board.pedal(i)) { if (dragging && dragSlot == i) continue;
                 if (const auto* e = pb::findEffect(p->id())) drawCard(g, r, *e, !p->bypass.load());
                 const auto cx = closeCross(i); g.setColour(juce::Colour(0xdd0b0c0d)); g.fillEllipse(cx); g.setColour(pbui::silver); g.drawEllipse(cx, 1.6f);
-                g.setFont(juce::FontOptions(20.f, juce::Font::bold)); g.drawText("x", cx.translated(0.f, -1.f), juce::Justification::centred);
+                g.setFont(juce::FontOptions(20.f * slotScale(), juce::Font::bold)); g.drawText("x", cx.translated(0.f, -1.f), juce::Justification::centred);
                 if (i == highlightSlot && highlightUntil > juce::Time::getMillisecondCounter()) { g.setColour(pbui::orange.withAlpha(0.9f)); g.drawRoundedRectangle(r.expanded(6.f), 14.f, 4.f); } }
         }
         // medidores de entrada/saida sob IN e OUT
-        meterBar(g, { 366, 468, 52, 7 }, board.inPeak.load()); meterBar(g, { 1583, 468, 52, 7 }, board.outPeak.load());
+        if (nVis > 6) { const auto f = slotRect(0), l = slotRect(nVis - 1); meterBar(g, { f.getX() - 88.f, f.getCentreY() + 44.f, 52.f, 7.f }, board.inPeak.load()); meterBar(g, { l.getRight() + 36.f, l.getCentreY() + 44.f, 52.f, 7.f }, board.outPeak.load()); }
+        else { meterBar(g, { 366, 468, 52, 7 }, board.inPeak.load()); meterBar(g, { 1583, 468, 52, 7 }, board.outPeak.load()); }
         // snapshots: vazio = apagado; gravado = laranja aceso; o que esta em uso = laranja cheio
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(15.f)); g.drawText("vazio: clique GRAVA   -   apagado: clique LIGA (chama)   -   aceso: salva sozinho o que voce mexer; clique DESLIGA   -   Ctrl/botao direito: regravar", 700, 770, 900, 22, juce::Justification::centredLeft);
         for (int i = 0; i < 6; ++i) {
@@ -438,8 +488,8 @@ private:
         const auto now = juce::Time::getMillisecondCounter(); if (now - lastAddTick < 600) return;     // um clique = um efeito (ignora cliques repetidos)
         int slot = -1; auto p = e.make();
         if (!p) { flash("NAO FOI POSSIVEL CARREGAR " + juce::String(e.name).toUpperCase(), 5000); return; }
-        if (pendingSlot >= 0 && !board.pedal(pendingSlot)) { if (board.insert(pendingSlot, std::move(p))) slot = pendingSlot; } else slot = board.insertFirstFree(std::move(p));
-        if (slot < 0) { flash("CADEIA CHEIA (6 EFEITOS). REMOVA UM NO PEDALBOARD.", 4000); return; }
+        if (pendingSlot >= 0 && !board.pedal(pendingSlot)) { if (board.insert(pendingSlot, std::move(p))) slot = pendingSlot; } else { const int f = firstFreeVisible(); if (f >= 0 && board.insert(f, std::move(p))) slot = f; }
+        if (slot < 0) { flash("CADEIA CHEIA. Use ADD PEDAL para aumentar a cadeia ou remova um efeito.", 4000); return; }
         lastAddTick = now; pendingSlot = -1; highlightSlot = slot; highlightUntil = now + 1500;
         page = 0; pageChanged(); flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1), 3000);   // volta para a cadeia: o pedal aparece no slot
     }
