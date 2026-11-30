@@ -103,9 +103,9 @@ int main() {
       v.adoptFromEngine(e); CHECK(v.get("mode") == 3.f); CHECK(std::fabs(v.get("gain") - 8.f) < 1e-3f); CHECK(std::fabs(v.get("bass") - 2.f) < 1e-3f); CHECK(std::fabs(v.get("master") - 6.f) < 1e-3f);
       CHECK(v.get("boost") == 1.f && v.get("valve") == 1.f); CHECK(std::fabs(v.get("input") - 6.f) < 0.01f); CHECK(std::fabs(v.get("output") + 3.f) < 0.01f); CHECK(v.get("gate") == -70.f);
       ValoriaPedal w; w.set("gain", 9.f); w.set("mode", 2); w.refreshEngine(); CHECK(std::fabs(w.engineRef().gain.load() - 0.9f) < 1e-4f); CHECK(w.engineRef().mode.load() == 2); }
-    // 14) SUSTAIN em modo NORMAL (padrao): segura a nota SEM pedal
+    // 14) SUSTAIN em modo INFINITE (padrao): segura a nota SEM pedal
     { SustainPedal sp; CHECK(sp.get("mode") == 2.f); auto b = makeBoard(true); sus(*b).set("comp", 0); val(*b).bypass = true; auto y = run(*b, 4.0, 0.3); sus(*b).bypass = true; auto bp = makeBoard(true); sus(*bp).bypass = true; val(*bp).bypass = true; auto z = run(*bp, 4.0, 0.3);
-      std::printf("nota em 2-3 s sem pedal: SUSTAIN NORMAL %.1f dBFS | contornado %.1f dBFS\n", dbf(rms(y, 2, 3)), dbf(rms(z, 2, 3))); CHECK(dbf(rms(y, 2, 3)) > dbf(rms(z, 2, 3)) + 30.0); }
+      std::printf("nota em 2-3 s sem pedal: INFINITE SUSTAIN %.1f dBFS | contornado %.1f dBFS\n", dbf(rms(y, 2, 3)), dbf(rms(z, 2, 3))); CHECK(dbf(rms(y, 2, 3)) > dbf(rms(z, 2, 3)) + 30.0); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }

@@ -28,13 +28,14 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 - O botao grande do rodape e o volume de saida: arraste para cima ou para baixo; duplo clique volta a 0 dB.
 
 5) SUSTAIN: COMO FUNCIONA
-O compressor deixa o volume mais uniforme e aumenta o tempo que a nota se ouve. O painel tem tres modos de sustain:
-- SUSTAIN NORMAL (padrao): segura a nota SOZINHO, sem pedal. Enquanto a nota decai, o ganho sobe na mesma medida e o volume fica quase constante. O ataque da palhetada passa quase natural. TAIL define o quanto o ganho pode subir (mais TAIL = nota segurada por mais tempo); SUSTAIN LEVEL e o nivel final; TONE escurece o som sustentado. O NOISE GATE corta a nota quando ela cai abaixo do limiar: para segurar por mais tempo, baixe o gate (entra mais chiado).
-- PIANO SUSTAIN: funciona como o pedal de sustain de um piano. Com o pedal apertado, o que voce toca e repetido em laco e continua soando; notas novas se somam as antigas. Solte o pedal e o som se apaga (DAMPER = velocidade).
-- SOSTENUTO: ao apertar o pedal, congela so o que ja estava soando. Notas tocadas depois nao entram no congelado.
-- O pedal e o botao SUSTAIN / HOLD da tela (liga e desliga) ou um pedal MIDI real (CC#64, com meio-pedal). Os modos Piano e Sostenuto so soam com o pedal apertado.
-- RISE = tempo para o som sustentado entrar; LAYERS = camadas do laco; Organic Drift, Shimmer e Chorus so atuam nos modos Piano e Sostenuto.
-- Limite do metodo: o sustain por laco repete um trecho do som, entao pode soar como um pad e nao identico a nota original, e logo apos a nota o volume pode oscilar.
+O SUSTAIN e um compressor mais um motor de sustain. Os tres botoes de modo sao LIGA/DESLIGA (um de cada vez; apertar o que esta aceso desliga o sustain e fica so o compressor):
+- INFINITE SUSTAIN (padrao): segura a nota que voce tocou ate a PROXIMA PALHETADA, sem pedal. Primeiro um nivelador mantem o volume enquanto a nota decai (o ataque da palhetada passa natural). Quando a nota ja caiu uns 12 dB, o programa congela um trecho do som e o repete: se for uma nota so, repete um numero inteiro de periodos (sem clique e sem mudar o timbre); se for acorde, repete 0,3 s com emenda suave. Tocar outra nota troca o som sustentado. Se voce abafar a corda de repente, ele nao congela. TAIL = quanto tempo a nota congelada dura (10 s = infinito); SUSTAIN LEVEL = volume; TONE = escurece o som.
+- PIANO SUSTAIN: como o pedal de sustain de um piano. Exige pedal: com o pedal apertado o que voce toca e repetido em laco e notas novas se somam as antigas. Solte o pedal e o som se apaga (DAMPER = velocidade).
+- SOSTENUTO: ao apertar o pedal, congela so o que ja estava soando; notas tocadas depois nao entram.
+- Pedal = botao SUSTAIN / HOLD da tela ou pedal MIDI real (CC#64, com meio-pedal).
+- NOISE GATE: corta o chiado entre as notas. O sustain amplifica tudo; se chiar, suba o gate. Ele tambem impede o nivelador de amplificar sinal abaixo do limiar.
+- Organic Drift, Shimmer e Chorus so atuam nos modos Piano e Sostenuto.
+- Limite do metodo: o sustain repete o som (nao e a corda de verdade). Piano e Sostenuto podem soar como pad e o volume pode oscilar logo apos a nota.
 
 6) ICONES DOS PEDAIS
 - Voce pode trocar a arte de cada efeito colocando um arquivo PNG (id do efeito + .png, por exemplo sustain.png e valoria.png) na pasta Application Support/PEDALBOARD/icons. Tamanho e posicao do pedal de pe: veja docs/ICONES.md no repositorio.

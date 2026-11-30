@@ -41,4 +41,4 @@ Limite atual: 6 pedais na cadeia.
 - **Abre vazio**: a cadeia não volta sozinha; chame um **snapshot** (gravados em laranja). Snapshot vazio: clique grava; aceso: clique chama; Ctrl/botão direito: regrava.
 - Anel do botão de volume de saída acompanha o giro. Liga/desliga **só no pedal de pé** (círculo). Ícones PNG próprios: `docs/ICONES.md`.
 - **Menu ? AJUDA** (explica o app e o SUSTAIN). Preferências salvas sozinhas.
-- SUSTAIN ganhou o modo **SUSTAIN NORMAL** (padrão, sem pedal).
+- SUSTAIN ganhou o modo **INFINITE SUSTAIN** (padrão, sem pedal).
