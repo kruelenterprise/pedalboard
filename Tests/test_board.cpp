@@ -120,6 +120,10 @@ int main() {
           { "input +9", [](ValoriaPedal& v) { v.set("input", 9); } }, { "output -9", [](ValoriaPedal& v) { v.set("output", -9); } }, { "preamp 9", [](ValoriaPedal& v) { v.set("preamp", 9); } }, { "saturation 9", [](ValoriaPedal& v) { v.set("saturation", 9); } } };
       for (const auto& t : tests) { double c; const double rr = render(t.f, c); const double dB = dbf(rr / r0), dc = 100.0 * (c / c0 - 1.0); std::printf("VALORIA %-13s: nivel %+5.1f dB | brilho %+5.1f %%\n", t.name, dB, dc);
           CHECK(std::fabs(dB) > 0.3 || std::fabs(dc) > 2.0); } }
+    // 16) VALORIA -> SUSTAIN(INFINITE): o nivelador automatico do SUSTAIN anula mudancas de VOLUME do VALORIA (SAIDA/ENTRADA/PRE-AMP); o timbre (SATURACAO, GATE) continua passando
+    { auto lvl = [&](const char* id, float v) { auto b = makeBoard(false); sus(*b).set("comp", 0); val(*b).set("mode", 2); if (id) val(*b).set(id, v); auto y = run(*b, 4.0, 0.3); return dbf(rms(y, 2, 3)); };
+      const double base = lvl(nullptr, 0), o = lvl("output", -9.f) - base, in = lvl("input", 9.f) - base, pa = lvl("preamp", 9.f) - base, m = lvl("master", 8.f) - base;
+      std::printf("VALORIA->SUSTAIN INFINITE (nivel apos o nivelador): SAIDA -9 dB => %+.1f dB | ENTRADA +9 dB => %+.1f | PRE-AMP 9 => %+.1f | MASTER 8 => %+.1f\n", o, in, pa, m); CHECK(std::fabs(o) < 3.0); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
