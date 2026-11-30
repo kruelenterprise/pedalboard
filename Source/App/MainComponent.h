@@ -544,6 +544,9 @@ private:
         if (auto* vp = dynamic_cast<pb::ValoriaPedal*>(p)) {          // interface propria do VALORIA
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ValoriaHost>(*vp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1152.0 / 872.0, closer);
             editorBounds = { 24, 118, 1624, 812 };
+        } else if (auto* ep = dynamic_cast<pb::EqPedal*>(p)) {        // interface propria do MORPH-EQ
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::EqHost>(*ep, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1672.0 / 941.0, closer);
+            editorBounds = { 24, 118, 1624, 812 };
         } else if (auto* gp = dynamic_cast<pb::GatePedal*>(p)) {      // interface propria do PRECISION GATE
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::GateHost>(*gp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1672.0 / 941.0, closer);
             editorBounds = { 24, 118, 1624, 812 };

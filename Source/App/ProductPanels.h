@@ -6,6 +6,11 @@
 #include "Board/SustainPedal.h"
 #include "Board/ValoriaPedal.h"
 #include "Board/GatePedal.h"
+#include "Board/EqPedal.h"
+#include "EQ/EqEngine.h"          // MORPH EQ: nucleo, estado e pecas de interface entram antes, fora de namespace
+#include "EQ/Fft.h"
+#include "EqApp/EqUi.h"
+#include "EqApp/EqState.h"
 #include "Gate/GateEngine.h"       // PRECISION GATE: nucleo e pecas de interface entram antes, fora de namespace
 #include "GateApp/GateUi.h"
 #include "Sustain/MidiMap.h"        // tudo que as janelas dos produtos incluem tem de entrar ANTES, fora de namespace
@@ -28,6 +33,9 @@ namespace pbvaloria {
 }
 namespace pbgate {
 #include "GateApp/MainComponent.h"
+}
+namespace pbeq {
+#include "EqApp/MainComponent.h"
 }
 
 namespace pbpanel {
@@ -72,6 +80,22 @@ private:
     void timerCallback() override { sync(); panel->feedMeters(pedal.mIn.load(), pedal.mGr.load()); }
     static constexpr const char* knobIds[12] = { "trim", "threshold", "hysteresis", "range", "attack", "hold", "release", "schpf", "sclpf", "warmth", "blend", "output" };
     pb::GatePedal& pedal; std::unique_ptr<pbgate::MainComponent> panel;
+};
+
+// Painel do MORPH-EQ (equalizador criativo). Mesma janela do produto, embutida; os parametros viram parametros do pedal.
+class EqHost : public juce::Component, private juce::Timer {
+public:
+    EqHost(pb::EqPedal& p, std::function<bool()> bypassed, std::function<void()> toggleBypass) : pedal(p) {
+        panel = std::make_unique<pbeq::MainComponent>(true); panel->setEmbedded(true); panel->onBypassToggle = std::move(toggleBypass); panel->isBypassed = std::move(bypassed);
+        panel->setParams(pedal.toEq()); panel->onParamsChanged = [this](const eq::EqParams&) { changed = true; };
+        addAndMakeVisible(*panel); startTimerHz(20);
+    }
+    ~EqHost() override { stopTimer(); sync(); }
+    void resized() override { panel->setBounds(getLocalBounds()); }
+    void sync() { if (changed) { changed = false; pedal.fromEq(panel->params()); } }
+private:
+    void timerCallback() override { sync(); static float pre[2048], post[2048]; const int n = pedal.drain(pre, post, 2048); panel->feedMeters(pedal.mIn.load(), pedal.mOut.load(), post, pre, n); }
+    pb::EqPedal& pedal; std::unique_ptr<pbeq::MainComponent> panel; bool changed = false;
 };
 
 // Painel do SUSTAIN. Estado dos controles <-> parametros do pedal (mesmas unidades; tabela abaixo).
