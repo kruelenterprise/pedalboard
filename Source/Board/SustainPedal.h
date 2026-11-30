@@ -32,7 +32,7 @@ public:
             { "rise", "Rise (fade-in)", 10, 5000, 300, Kind::Continuous, "", "ms", true },
             { "tail", "Tail (fade-out)", 50, 10000, 10000, Kind::Continuous, "", "ms", true },
             { "layers", "Layers", 1, 8, 4, Kind::Continuous },
-            { "tone", "Tone (LPF)", 1000, 20000, 8000, Kind::Continuous, "", "Hz", true },
+            { "tone", "Tone (LPF)", 1000, 20000, 20000, Kind::Continuous, "", "Hz", true },
             { "damper", "Damper Release", 10, 2000, 320, Kind::Continuous, "", "ms", true },
             { "drift", "Organic Drift", 0, 100, 0, Kind::Continuous, "", "%" },
             { "shimmer", "Shimmer (+1 oct)", 0, 100, 0, Kind::Continuous, "", "%" },
