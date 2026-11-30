@@ -5,6 +5,7 @@
 #include "Board/ValoriaPedal.h"
 #include "Board/State.h"
 #include <cstdio>
+#include <functional>
 #include <thread>
 #include <chrono>
 using namespace pb;
@@ -106,6 +107,19 @@ int main() {
     // 14) SUSTAIN em modo INFINITE (padrao): segura a nota SEM pedal
     { SustainPedal sp; CHECK(sp.get("mode") == 2.f); auto b = makeBoard(true); sus(*b).set("comp", 0); val(*b).bypass = true; auto y = run(*b, 4.0, 0.3); sus(*b).bypass = true; auto bp = makeBoard(true); sus(*bp).bypass = true; val(*bp).bypass = true; auto z = run(*bp, 4.0, 0.3);
       std::printf("nota em 2-3 s sem pedal: INFINITE SUSTAIN %.1f dBFS | contornado %.1f dBFS\n", dbf(rms(y, 2, 3)), dbf(rms(z, 2, 3))); CHECK(dbf(rms(y, 2, 3)) > dbf(rms(z, 2, 3)) + 30.0); }
+    // 15) VALORIA: cada controle muda o SOM (nivel ou timbre). Sinal: palhetada de acorde de guitarra; compara com o ajuste padrao
+    { auto render = [&](const std::function<void(ValoriaPedal&)>& cfg, double& centroid) { ValoriaPedal v; v.prepare(FS, 256); v.set("mode", 2); cfg(v); std::vector<float> out; std::vector<float> l(256), r(256);
+          for (int blk = 0; blk < (int) (2.0 * FS / 256); ++blk) { for (int i = 0; i < 256; ++i) { const double t = (blk * 256 + i) / FS; const float x = (float) (0.15 * std::exp(-t * 2.0) * (std::sin(2 * M_PI * 196 * t) + 0.6 * std::sin(2 * M_PI * 392 * t) + 0.4 * std::sin(2 * M_PI * 587 * t) + 0.3 * std::sin(2 * M_PI * 1175 * t))); l[(size_t) i] = r[(size_t) i] = x; }
+              v.process(l.data(), r.data(), 256); out.insert(out.end(), l.begin(), l.end()); }
+          double e = 0, d = 0; for (size_t i = (size_t) (0.1 * FS); i < out.size(); ++i) { e += (double) out[i] * out[i]; if (i > 0) d += (double) (out[i] - out[i - 1]) * (out[i] - out[i - 1]); } centroid = std::sqrt(d / std::max(e, 1e-12)); return std::sqrt(e / (double) out.size()); };
+      double c0; const double r0 = render([](ValoriaPedal&) {}, c0);
+      struct T { const char* name; std::function<void(ValoriaPedal&)> f; };
+      const T tests[] = { { "boost", [](ValoriaPedal& v) { v.set("boost", 1); } }, { "valve", [](ValoriaPedal& v) { v.set("valve", 1); } }, { "mode 0", [](ValoriaPedal& v) { v.set("mode", 0); } }, { "mode 4", [](ValoriaPedal& v) { v.set("mode", 4); } },
+          { "gain 9", [](ValoriaPedal& v) { v.set("gain", 9); } }, { "bass 10", [](ValoriaPedal& v) { v.set("bass", 10); } }, { "mid 0", [](ValoriaPedal& v) { v.set("mid", 0); } }, { "treble 10", [](ValoriaPedal& v) { v.set("treble", 10); } },
+          { "presence 10", [](ValoriaPedal& v) { v.set("presence", 10); } }, { "resonance 10", [](ValoriaPedal& v) { v.set("resonance", 10); } }, { "master 8", [](ValoriaPedal& v) { v.set("master", 8); } },
+          { "input +9", [](ValoriaPedal& v) { v.set("input", 9); } }, { "output -9", [](ValoriaPedal& v) { v.set("output", -9); } }, { "preamp 9", [](ValoriaPedal& v) { v.set("preamp", 9); } }, { "saturation 9", [](ValoriaPedal& v) { v.set("saturation", 9); } } };
+      for (const auto& t : tests) { double c; const double rr = render(t.f, c); const double dB = dbf(rr / r0), dc = 100.0 * (c / c0 - 1.0); std::printf("VALORIA %-13s: nivel %+5.1f dB | brilho %+5.1f %%\n", t.name, dB, dc);
+          CHECK(std::fabs(dB) > 0.3 || std::fabs(dc) > 2.0); } }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
