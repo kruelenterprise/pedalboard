@@ -29,7 +29,7 @@ public:
             { "autorel", "Auto-Release", 0, 1, 0, Kind::Toggle },
         });
     }
-    const char* name() const override { return "NOISE GATE"; }
+    const char* name() const override { return "PRECISION GATE"; }
     const char* id() const override { return "gate"; }
     void prepare(double sr, int) override { engine.prepare(sr); applyParams(); }
     void process(float* l, float* r, int n) noexcept override {

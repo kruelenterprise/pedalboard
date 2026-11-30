@@ -147,7 +147,7 @@ int main() {
           for (int blk = 0; blk < (int) (3.0 * FS / 256); ++blk) { for (int i = 0; i < 256; ++i) { const double t = (blk * 256 + i) / FS; sd = sd * 1664525u + 1013904223u; const float w = ((sd >> 9) / 8388608.f - 1.f); double x = 0.0002 * w; if (t < 1.0) x += 0.25 * std::exp(-t * 3.0) * (std::sin(2 * M_PI * 196 * t) + 0.5 * std::sin(2 * M_PI * 392 * t)); l[(size_t) i] = r[(size_t) i] = (float) x; }
               b->process(l.data(), r.data(), 256); out.insert(out.end(), l.begin(), l.end()); } return out; };
       auto yOn = go(true), yOff = go(false); const double hissOn = dbf(rms(yOn, 2.0, 3.0)), hissOff = dbf(rms(yOff, 2.0, 3.0)), noteOn = dbf(rms(yOn, 0.1, 0.4)), noteOff = dbf(rms(yOff, 0.1, 0.4));
-      std::printf("NOISE GATE depois do VALORIA: chiado entre notas %.1f dBFS (sem gate %.1f) | nota %.1f dBFS (sem gate %.1f)\n", hissOn, hissOff, noteOn, noteOff); CHECK(hissOn < hissOff - 25.0); CHECK(std::fabs(noteOn - noteOff) < 1.5); }
+      std::printf("PRECISION GATE depois do VALORIA: chiado entre notas %.1f dBFS (sem gate %.1f) | nota %.1f dBFS (sem gate %.1f)\n", hissOn, hissOff, noteOn, noteOff); CHECK(hissOn < hissOff - 25.0); CHECK(std::fabs(noteOn - noteOff) < 1.5); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
