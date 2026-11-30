@@ -26,6 +26,7 @@ public:
             { "warmth", "Tube Saturation / Warmth", 0, 100, 0, Kind::Continuous, "", "%" },
             { "mode", "Sustain (modo)", 0, 3, 2, Kind::Choice, "PIANO|SOSTENUTO|INFINITE|OFF" },
             { "hold", "Sustain / HOLD", 0, 1, 0, Kind::Toggle },
+            { "harmonics", "Harmonics (microfonia)", 0, 1, 0, Kind::Toggle },
             { "routing", "Routing", 0, 2, 0, Kind::Choice, "SERIAL|PARALLEL|MULTI-OUT" },
             { "level", "Sustain Level", 0, 100, 100, Kind::Continuous, "", "%" },
             { "rise", "Rise (fade-in)", 10, 5000, 300, Kind::Continuous, "", "ms", true },
@@ -71,6 +72,7 @@ private:
         const int top = (int) v("topology"); p.comp.topology = top == 0 ? sustain::Topology::FET : (top == 1 ? sustain::Topology::Optical : sustain::Topology::Tube);
         p.comp.knee = (int) v("knee") == 0 ? sustain::Knee::Soft : sustain::Knee::Hard; p.comp.autoMakeup = v("autogain") >= 0.5f;
         p.compActive = v("comp") >= 0.5f; p.warmth01 = v("warmth") / 100.f;
+        p.harmonics = get("harmonics") >= 0.5f;
         const int md = (int) v("mode"); p.sus.mode = md == 0 ? sustain::SustainMode::Piano : (md == 1 ? sustain::SustainMode::Sostenuto : (md == 2 ? sustain::SustainMode::Infinite : sustain::SustainMode::Off));
         p.sus.levelDb = 20.f * std::log10(std::max(v("level") / 100.f, 0.001f)); p.sus.riseMs = v("rise"); p.sus.tailMs = v("tail");
         p.sus.drift01 = v("drift") / 100.f; p.sus.shimmer01 = v("shimmer") / 100.f; p.sus.chorus01 = v("chorus") / 100.f;

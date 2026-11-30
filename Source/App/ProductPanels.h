@@ -62,7 +62,7 @@ public:
         auto upd = [this](const char* id, double v) { const int i = pedal.indexOf(id); if (i >= 0 && std::fabs((double) pedal.get(i) - v) > 1e-4) pedal.set(i, (float) v); };
         for (int i = 0; i < 18; ++i) upd(knobIds[i], x->getDoubleAttribute(juce::String("k") + juce::String(i), (double) pedal.get(knobIds[i])));
         upd("ratio", x->getIntAttribute("ratio")); upd("topology", x->getIntAttribute("topologia")); upd("knee", x->getIntAttribute("knee")); upd("mode", x->getIntAttribute("modo"));
-        upd("routing", x->getIntAttribute("rota")); upd("autogain", x->getBoolAttribute("autoGain") ? 1 : 0); upd("comp", x->getBoolAttribute("compOn") ? 1 : 0); upd("hold", panel->isHoldOn() ? 1 : 0);
+        upd("routing", x->getIntAttribute("rota")); upd("autogain", x->getBoolAttribute("autoGain") ? 1 : 0); upd("comp", x->getBoolAttribute("compOn") ? 1 : 0); upd("hold", panel->isHoldOn() ? 1 : 0); upd("harmonics", x->getIntAttribute("harmonics"));
     }
 private:
     void timerCallback() override { sync(); panel->feedMeters(pedal.mIn.load(), pedal.mGr.load(), pedal.mWet.load(), pedal.mPedal.load(), pedal.mEngaged.load()); }

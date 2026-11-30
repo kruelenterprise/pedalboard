@@ -144,15 +144,21 @@ public:
         if (editor) editor->setBounds(map(editorBounds));
         if (setup) setup->setBounds(map({ 362, 140, 1270, 700 }));
     }
+    static juce::String effectHelp(const juce::String& n) {
+        if (n == "SUSTAIN") return juce::String::fromUTF8("compressor valvulado + motor de sustain infinito (nota longa sem loop). Ponha ANTES da distorcao para prolongar a nota; cuidado com o ruido amplificado.");
+        if (n == "VALORIA") return juce::String::fromUTF8("pedal de distorcao valvulada com varios modos (5 tipos), gate, boost e EQ.");
+        return juce::String::fromUTF8("efeito externo (plugin VST3/AU) carregado por voce.");
+    }
     juce::String getTooltip() override {
         const auto p = toSkin(lastMouse);
         if (pbui::kNav[2].contains(p) || pbui::kNav[3].contains(p)) return "Em breve";
         if (pbui::kNav[4].contains(p)) return "Audio, MIDI e entrada da guitarra";
         if (page == 0) {
-            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p)) return board.pedal(i) ? (switchZone(i).contains(p) ? "Pedal de pe: liga/desliga o efeito" : "Clique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : "Slot vazio: clique para escolher um efeito";
+            for (int i = 0; i < 6; ++i) if (pbui::kSlotRect[i].contains(p)) return board.pedal(i) ? (switchZone(i).contains(p) ? juce::String("Pedal de pe: liga/desliga o efeito (") + board.pedal(i)->name() + ")" : juce::String(board.pedal(i)->name()) + ": " + effectHelp(board.pedal(i)->name()) + "\nClique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : juce::String("Slot vazio: clique para escolher um efeito");
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) return snaps[(size_t) i].isEmpty() ? "Snapshot vazio: clique para gravar a cadeia atual aqui" : "Clique: chama este snapshot | Ctrl/botao direito: regrava com a cadeia atual";
             if (pbui::kKnob.contains(p)) return "Volume de saida (arraste; duplo clique = 0 dB)";
         }
+        if (page != 0) { const auto infos = visibleEffects(); for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(toSkin(lastMouse))) return juce::String(infos[k]->name) + ": " + effectHelp(infos[k]->name) + juce::String::fromUTF8("\nClique para colocar na cadeia."); }
         return {};
     }
 
