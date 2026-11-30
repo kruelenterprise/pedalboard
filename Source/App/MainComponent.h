@@ -1,5 +1,5 @@
 #pragma once
-// PEDAL BOARD - janela "ED AUDIO SOVEREIGN": pagina PEDALBOARD (cadeia de 6 slots, snapshots) e pagina EFFECTS LIBRARY.
+// PEDAL BOARD - janela "ED AUDIO ": pagina PEDALBOARD (cadeia de 6 slots, snapshots) e pagina EFFECTS LIBRARY.
 // Abordagem (igual ao SUSTAIN): a imagem da interface e o fundo; o que muda (contagens, pedais nos slots, snapshots, CPU,
 // botao de saida) e redesenhado por cima. Mostra so os efeitos que EXISTEM; o resto da biblioteca da arte original nao aparece.
 #include <juce_audio_utils/juce_audio_utils.h>

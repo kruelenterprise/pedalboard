@@ -4,7 +4,7 @@ App que encadeia os pedais virtuais da Kruel Enterprise: **guitarra → pedal 1 
 É o "Lego": cada pedal é um produto com repositório próprio e entra aqui por um adaptador.
 
 ## Estado (v0.2)
-- Interface **ED AUDIO SOVEREIGN** (a arte que você enviou) com duas páginas: **PEDALBOARD** (6 slots entre IN e OUT, snapshots 1–6, CPU/taxa de amostragem reais, botão de volume de saída) e **EFFECTS LIBRARY** (só os efeitos que existem hoje: SUSTAIN e VALORIA; busca; categorias com contagem real).
+- Interface **ED AUDIO** (a arte que você enviou) com duas páginas: **PEDALBOARD** (6 slots entre IN e OUT, snapshots 1–6, CPU/taxa de amostragem reais, botão de volume de saída) e **EFFECTS LIBRARY** (só os efeitos que existem hoje: SUSTAIN e VALORIA; busca; categorias com contagem real).
 - Montagem "Lego": clique num efeito na biblioteca e ele entra no primeiro slot livre (ou no slot que você clicou). No slot: clique no corpo = editar; clique no LED/pedal = liga/desliga; arrastar = mudar de lugar; botão direito = menu (editar, ligar/desligar, mover, remover). Dá para trocar tudo com o áudio rodando.
 - **Snapshots:** snapshot vazio = clique grava a cadeia atual; snapshot gravado = clique chama; Ctrl/Cmd ou botão direito = regrava. Guarda a cadeia inteira (quais pedais, onde, ligado/desligado e todos os parâmetros).
 - SETUP abre áudio, MIDI, canal da guitarra e ganho de entrada. PRESETS e SETLISTS aparecem apagados: ainda não existem.
