@@ -5,6 +5,7 @@
 #include "GatePedal.h"
 #include "EqPedal.h"
 #include "ValvePedal.h"
+#include "BassPedal.h"
 #include <functional>
 #include <string>
 #include <algorithm>
@@ -40,6 +41,7 @@ private:
         items.push_back({ "equalizer", "MORPH-EQ", "VACUUM TUBE PARAMETRIC EQ", Category::Equalizers, [] { return std::unique_ptr<Pedal>(new EqPedal()); }, false });
         items.push_back({ "gate", "PRECISION GATE", "NOISE GATE & SUPPRESSOR", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new GatePedal()); }, false });
         items.push_back({ "valve", "VALVE ARCHITECT", "ADVANCED GUITAR TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new ValvePedal()); }, false });
+        items.push_back({ "bass", "VALVE ARCHITECT BASS", "ADVANCED BASS TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new BassPedal()); }, false });
     }
     std::vector<EffectInfo> items;
 };

@@ -13,3 +13,6 @@
 [submodule "external/guitarpreamp"]
 	path = external/guitarpreamp
 	url = https://github.com/kruelenterprise/guitarpreamp
+[submodule "external/basspreamp"]
+	path = external/basspreamp
+	url = https://github.com/kruelenterprise/basspreamp

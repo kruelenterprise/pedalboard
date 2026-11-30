@@ -6,6 +6,7 @@
 #include "Board/GatePedal.h"
 #include "Board/EqPedal.h"
 #include "Board/ValvePedal.h"
+#include "Board/BassPedal.h"
 #include "Board/State.h"
 #include "Presets/ModePresets.h"
 #include <cstdio>
@@ -97,7 +98,7 @@ int main() {
       Board c; c.prepare(FS, 256); juce::XmlElement outro("OUTRA_COISA"); CHECK(!loadState(c, outro));
       auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\"><PEDAL slot=\"3\" id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL slot=\"3\" id=\"valoria\"/><PEDAL slot=\"99\" id=\"valoria\"/><PEDAL slot=\"1\" id=\"fantasma\"/></PEDALBOARD_STATE>");
       CHECK(loadState(c, *ruim)); CHECK(c.inGainDb.load() == 24.f); CHECK(c.count() == 1 && c.pedal(3)); CHECK(c.pedal(3)->get("trim") == 0.f); CHECK(c.pedal(3)->get("sustain") == 100.f);
-      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 5 && findEffect("valve") && findEffect("gate") && findEffect("equalizer")); }
+      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 6 && findEffect("bass") && findEffect("valve") && findEffect("gate") && findEffect("equalizer")); }
     // 12) Trocar pedais com o audio rodando (outra thread): sem travar, sem estragar o sinal
     { Board b; b.prepare(FS, 256); b.insert(0, std::make_unique<SustainPedal>()); std::atomic<bool> stop{false}; std::atomic<long> blocks{0}; bool ok = true;
       std::thread audio([&] { std::vector<float> l(128), r(128); long n = 0; while (!stop) { for (int i = 0; i < 128; ++i) l[(size_t) i] = r[(size_t) i] = 0.3f * std::sin(0.05f * (float) (n * 128 + i)); b.process(l.data(), r.data(), 128); for (int i = 0; i < 128; ++i) ok = ok && std::isfinite(l[(size_t) i]) && std::fabs(l[(size_t) i]) <= 1.f; ++n; ++blocks; } });
@@ -166,6 +167,15 @@ int main() {
       auto& vp = static_cast<ValvePedal&>(v); auto pr = vp.toParams(); CHECK(pr.channel == valve::Channel::Extreme && std::fabs(pr.gainDb - 30.f) < 1e-4f); pr.stage[2].tube = valve::TubeType::T12AU7; pr.stage[2].bias = 2.25; pr.oversampling = 8; pr.quality = valve::Quality::Studio; pr.freqSat = true; vp.fromParams(pr);
       CHECK(v.get("v3_tube") == 2.f && std::fabs(v.get("v3_bias") - 2.25f) < 1e-5f && v.get("os") == 3.f && v.get("quality") == 2.f && v.get("fsat") == 1.f); waitApplied(); run(0.3);
       const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); CHECK(c.pedal(0) && c.pedal(0)->get("v3_tube") == 2.f && c.pedal(0)->get("channel") == 4.f && c.pedal(0)->get("os") == 3.f); }
+    // 21) VALVE ARCHITECT BASS na cadeia: modo/ganho aplicados pela thread de fundo, saida finita, estado salvo e restaurado
+    { auto b = std::make_unique<Board>(); b->prepare(FS, 256); b->insert(0, std::make_unique<BassPedal>()); auto& v = *b->pedal(0); CHECK(v.numParams() == 90 && std::string(v.id()) == "bass");
+      auto run = [&](double secs) { std::vector<float> l(256), r(256); double acc = 0; bool finite = true; for (int blk = 0; blk < (int) (secs * FS / 256); ++blk) { for (int i = 0; i < 256; ++i) l[(size_t) i] = r[(size_t) i] = (float) (0.1 * std::sin(2 * M_PI * 110.0 * (blk * 256 + i) / FS)); b->process(l.data(), r.data(), 256); for (int i = 0; i < 256; ++i) { if (!std::isfinite(l[(size_t) i])) finite = false; if (blk > 20) acc += (double) l[(size_t) i] * l[(size_t) i]; } } CHECK(finite); return std::sqrt(acc); };
+      auto waitApplied = [&] { std::this_thread::sleep_for(std::chrono::milliseconds(400)); };
+      v.set("mode", 0.f); v.set("clean", 0.f); v.set("dicab", 0.f); waitApplied(); const double pure = run(0.6); v.set("mode", 5.f); v.set("gain", 20.f); waitApplied(); const double drv = run(0.6);
+      std::printf("VALVE ARCHITECT BASS na cadeia: PURE %.2f -> DRIVE gain 20 %.2f (soma RMS)\n", pure, drv); CHECK(pure > 0.1 && drv > 0.1 && std::fabs(pure - drv) > 0.05 * pure);
+      auto& bp = static_cast<BassPedal&>(v); auto pr = bp.toParams(); CHECK(pr.mode == bass::Mode::Drive && std::fabs(pr.gainDb - 20.f) < 1e-4f); pr.stage[2].tube = valve::TubeType::T6SN7; pr.stage[2].bias = 2.5; pr.oversampling = 8; pr.cabinet = 3; bp.fromParams(pr);
+      CHECK(v.get("v3_tube") == 4.f && std::fabs(v.get("v3_bias") - 2.5f) < 1e-5f && v.get("os") == 3.f && v.get("cabinet") == 3.f); waitApplied(); run(0.3);
+      const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); CHECK(c.pedal(0) && c.pedal(0)->get("v3_tube") == 4.f && c.pedal(0)->get("mode") == 5.f && c.pedal(0)->get("cabinet") == 3.f); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
