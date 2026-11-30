@@ -17,7 +17,7 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 - Um snapshot guarda a cadeia INTEIRA: quais efeitos, em que ordem, ligados ou desligados e todos os ajustes.
 - Snapshot VAZIO (apagado e sem contorno): clique GRAVA a cadeia atual nele e ele fica ligado.
 - Snapshot GRAVADO e apagado (contorno laranja fraco): clique LIGA - chama aquela configuracao; o que estava ligado apaga.
-- Snapshot LIGADO (cheio, laranja): clique DESLIGA. Se voce nao mexeu na cadeia, ela volta ao que estava antes de ligar; se mexeu, a cadeia fica como esta.
+- Snapshot LIGADO (cheio, laranja): TUDO o que voce mexer (ajustes de qualquer efeito, ordem, liga/desliga) e SALVO NELE SOZINHO, ~0,5 s depois de parar de mexer (aparece 'SALVO AUTOMATICAMENTE'). Clique nele DESLIGA: a cadeia volta ao que estava antes de ligar o snapshot.
 - Para regravar um snapshot: Ctrl+clique ou botao direito.
 - O Pedal Board abre vazio. Ligue um snapshot para voltar a uma montagem. Os snapshots ficam salvos.
 

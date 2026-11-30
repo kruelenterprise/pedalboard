@@ -100,7 +100,7 @@ public:
             .withMessage(juce::String::fromUTF8("Voce alterou a cadeia de efeitos. Se nao salvar, o timbre atual sera perdido.")).withButton("Salvar e sair").withButton(juce::String::fromUTF8("Sair sem salvar")).withButton("Cancelar").withAssociatedComponent(this),
             [this, done](int r) { if (r == 1) { if (saveTimbre()) done(true); else { flash("NAO FOI POSSIVEL SALVAR"); done(false); } } else done(r == 2); });
     }
-    juce::String timbreSaved;
+    juce::String timbreSaved; int snapTick = 0;
 
     // Preferencias: dispositivos de audio, canal, ganho de entrada, cadeia e snapshots. Salva sozinho (a cada 10 s, ao mudar o
     // dispositivo e ao sair) e no botao SALVAR PREFERENCIAS do SETUP. Nao precisa configurar de novo na proxima vez.
@@ -138,7 +138,17 @@ public:
         if (currentSnap < 0) baseState = pb::saveState(board)->toString();       // guarda o que estava antes de ligar o primeiro
         recallSnap(i);
     }
-    juce::String baseState;
+    juce::String baseState, pendingSnapState;
+    // AUTO-SALVAR: enquanto um snapshot esta LIGADO, qualquer mudanca na cadeia (parametros de qualquer efeito, ordem, liga/desliga) e gravada nele
+    // sozinha, depois de ficar estavel por ~0,5 s. Vale para todos os efeitos (le o estado da cadeia inteira). Devolve true se gravou.
+    bool autoUpdateSnap() {
+        if (currentSnap < 0 || currentSnap > 5 || snaps[(size_t) currentSnap].isEmpty()) { pendingSnapState.clear(); return false; }
+        const auto now = timbreNow();
+        if (now == snaps[(size_t) currentSnap]) { pendingSnapState.clear(); return false; }
+        if (now != pendingSnapState) { pendingSnapState = now; return false; }   // ainda mudando: espera estabilizar
+        snaps[(size_t) currentSnap] = now; pendingSnapState.clear(); savePrefs();
+        flash("SNAPSHOT " + juce::String(currentSnap + 1) + " SALVO AUTOMATICAMENTE"); return true;
+    }
     void recallSnap(int i) {
         auto x = juce::parseXML(snaps[(size_t) i]); closeEditor();
         if (x && pb::loadState(board, *x)) { currentSnap = i; flash("SNAPSHOT " + juce::String(i + 1)); } else flash("SNAPSHOT " + juce::String(i + 1) + ": ESTADO INVALIDO");
@@ -232,6 +242,11 @@ public:
     void mouseDoubleClick(const juce::MouseEvent&) override {}
     // autoteste: coloca 2 efeitos, muda um parametro, salva o timbre; devolve a assinatura da cadeia
     juce::String timbreSelfTestSave() { int n = 0; for (auto& e : pb::effects()) { if (n >= 2) break; board.insertFirstFree(e.make()); ++n; } if (auto* p = board.pedal(0)) p->set(0, p->get(0) * 0.5f + 0.1f); const bool changed = timbreChanged(); const bool ok = saveTimbre(); return juce::String(changed && ok ? "OK " : "FALHOU ") + juce::String(timbreNow().hashCode64()); }
+    juce::String snapSelfTest() { int n = 0; for (auto& e : pb::effects()) { if (n >= 2) break; board.insertFirstFree(e.make()); ++n; }
+        snapClick(0, false); const auto a = snaps[0]; if (auto* p = board.pedal(0)) p->set(0, p->get(0) * 0.5f + 0.2f);
+        const bool t1 = autoUpdateSnap(); const bool t2 = autoUpdateSnap(); const bool t3 = autoUpdateSnap();   // 1o: espera; 2o: grava; 3o: nada a gravar
+        const bool changed = snaps[0] != a; snapClick(0, false);   // desliga: cadeia alterada -> mantida como esta
+        return juce::String(!t1 && t2 && !t3 && changed ? "OK" : "FALHOU") + " t1=" + juce::String((int) t1) + " t2=" + juce::String((int) t2) + " t3=" + juce::String((int) t3); }
     juce::String timbreSelfTestLoad() { return juce::String(hasPedals() && !timbreChanged() ? "OK " : "FALHOU ") + juce::String(timbreNow().hashCode64()); }
     void openEditorForTest(int slot) { openEditor(slot); }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
@@ -317,7 +332,7 @@ private:
         // medidores de entrada/saida sob IN e OUT
         meterBar(g, { 366, 468, 52, 7 }, board.inPeak.load()); meterBar(g, { 1583, 468, 52, 7 }, board.outPeak.load());
         // snapshots: vazio = apagado; gravado = laranja aceso; o que esta em uso = laranja cheio
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(15.f)); g.drawText("vazio: clique GRAVA   -   apagado: clique LIGA (chama)   -   aceso: clique DESLIGA   -   Ctrl/botao direito: regravar", 700, 770, 900, 22, juce::Justification::centredLeft);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(15.f)); g.drawText("vazio: clique GRAVA   -   apagado: clique LIGA (chama)   -   aceso: salva sozinho o que voce mexer; clique DESLIGA   -   Ctrl/botao direito: regravar", 700, 770, 900, 22, juce::Justification::centredLeft);
         for (int i = 0; i < 6; ++i) {
             const auto r = pbui::kSnapRect[i]; g.setColour(juce::Colour(0xff0a0c0d)); g.fillRoundedRectangle(r.expanded(5.f), 16.f); g.setColour(juce::Colour(0xff0e1012)); g.fillRoundedRectangle(r.reduced(1.f), 12.f);
             const bool cur = i == currentSnap, has = snaps[(size_t) i].isNotEmpty();
@@ -500,7 +515,7 @@ private:
     }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { savePrefs(); }
     int prefsTick = 0;
-    void timerCallback() override { checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
+    void timerCallback() override { if (++snapTick >= 15) { snapTick = 0; autoUpdateSnap(); } checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } repaint(pbui::kKnob.getX() > 0 ? map({ 340, 440, 1330, 50 }) : getLocalBounds()); if (page == 0) repaint(map({ 1360, 808, 300, 90 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
 
     // Moldura de uma interface propria de produto: barra com nome, ON/OFF e FECHAR; a interface do produto ocupa o resto (proporcao mantida).
     class NativeFrame : public juce::Component, private juce::Timer {
