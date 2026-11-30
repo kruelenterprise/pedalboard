@@ -3,6 +3,7 @@
 #include "SustainPedal.h"
 #include "ValoriaPedal.h"
 #include "GatePedal.h"
+#include "EqPedal.h"
 #include <functional>
 #include <string>
 #include <algorithm>
@@ -35,6 +36,7 @@ private:
     Registry() {
         items.push_back({ "sustain", "SUSTAIN", "COMPRESSOR + INFINITE SUSTAIN", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new SustainPedal()); }, false });
         items.push_back({ "valoria", "VALORIA", "TUBE MULTI-DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValoriaPedal()); }, false });
+        items.push_back({ "equalizer", "MORPH-EQ", "VACUUM TUBE PARAMETRIC EQ", Category::Equalizers, [] { return std::unique_ptr<Pedal>(new EqPedal()); }, false });
         items.push_back({ "gate", "PRECISION GATE", "NOISE GATE & SUPPRESSOR", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new GatePedal()); }, false });
     }
     std::vector<EffectInfo> items;

@@ -4,6 +4,7 @@
 #include "Board/SustainPedal.h"
 #include "Board/ValoriaPedal.h"
 #include "Board/GatePedal.h"
+#include "Board/EqPedal.h"
 #include "Board/State.h"
 #include "Presets/ModePresets.h"
 #include <cstdio>
@@ -95,7 +96,7 @@ int main() {
       Board c; c.prepare(FS, 256); juce::XmlElement outro("OUTRA_COISA"); CHECK(!loadState(c, outro));
       auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\"><PEDAL slot=\"3\" id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL slot=\"3\" id=\"valoria\"/><PEDAL slot=\"99\" id=\"valoria\"/><PEDAL slot=\"1\" id=\"fantasma\"/></PEDALBOARD_STATE>");
       CHECK(loadState(c, *ruim)); CHECK(c.inGainDb.load() == 24.f); CHECK(c.count() == 1 && c.pedal(3)); CHECK(c.pedal(3)->get("trim") == 0.f); CHECK(c.pedal(3)->get("sustain") == 100.f);
-      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 3 && findEffect("gate")); }
+      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 4 && findEffect("gate") && findEffect("equalizer")); }
     // 12) Trocar pedais com o audio rodando (outra thread): sem travar, sem estragar o sinal
     { Board b; b.prepare(FS, 256); b.insert(0, std::make_unique<SustainPedal>()); std::atomic<bool> stop{false}; std::atomic<long> blocks{0}; bool ok = true;
       std::thread audio([&] { std::vector<float> l(128), r(128); long n = 0; while (!stop) { for (int i = 0; i < 128; ++i) l[(size_t) i] = r[(size_t) i] = 0.3f * std::sin(0.05f * (float) (n * 128 + i)); b.process(l.data(), r.data(), 128); for (int i = 0; i < 128; ++i) ok = ok && std::isfinite(l[(size_t) i]) && std::fabs(l[(size_t) i]) <= 1.f; ++n; ++blocks; } });
@@ -148,6 +149,11 @@ int main() {
               b->process(l.data(), r.data(), 256); out.insert(out.end(), l.begin(), l.end()); } return out; };
       auto yOn = go(true), yOff = go(false); const double hissOn = dbf(rms(yOn, 2.0, 3.0)), hissOff = dbf(rms(yOff, 2.0, 3.0)), noteOn = dbf(rms(yOn, 0.1, 0.4)), noteOff = dbf(rms(yOff, 0.1, 0.4));
       std::printf("PRECISION GATE depois do VALORIA: chiado entre notas %.1f dBFS (sem gate %.1f) | nota %.1f dBFS (sem gate %.1f)\n", hissOn, hissOff, noteOn, noteOff); CHECK(hissOn < hissOff - 25.0); CHECK(std::fabs(noteOn - noteOff) < 1.5); }
+    // 19) MORPH-EQ na cadeia: banda de +12 dB em 1 kHz muda o nivel de um seno de 1 kHz; parametros salvos e restaurados no estado
+    { auto b = std::make_unique<Board>(); b->prepare(FS, 256); b->insert(0, std::make_unique<EqPedal>()); auto& e = *b->pedal(0); CHECK(e.numParams() > 70);
+      auto lvl = [&](float g) { e.set("b3_gain", g); e.set("b3_freq", 1000.f); e.set("b3_q", 2.f); std::vector<float> l(256), r(256); double acc = 0; for (int blk = 0; blk < (int) (0.8 * FS / 256); ++blk) { for (int i = 0; i < 256; ++i) l[(size_t) i] = r[(size_t) i] = (float) (0.05 * std::sin(2 * M_PI * 1000.0 * (blk * 256 + i) / FS)); b->process(l.data(), r.data(), 256); if (blk > 80) for (float v : l) acc += (double) v * v; } return acc; };
+      const double a0 = lvl(0.f), a12 = lvl(12.f); std::printf("MORPH-EQ na cadeia: +12 dB em 1 kHz => %+.1f dB\n", 10 * std::log10(a12 / a0)); CHECK(std::fabs(10 * std::log10(a12 / a0) - 12.0) < 1.0);
+      e.set("formant", 5.f); e.set("b5_dyn", 1.f); const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); CHECK(c.pedal(0) && c.pedal(0)->get("formant") == 5.f && c.pedal(0)->get("b5_dyn") == 1.f && c.pedal(0)->get("b3_gain") == 12.f); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }

@@ -7,3 +7,6 @@
 [submodule "external/noisegate"]
 	path = external/noisegate
 	url = https://github.com/kruelenterprise/noisegate
+[submodule "external/equalizer"]
+	path = external/equalizer
+	url = https://github.com/kruelenterprise/equalizer
