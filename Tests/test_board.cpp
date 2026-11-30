@@ -7,11 +7,14 @@
 #include "Board/EqPedal.h"
 #include "Board/ValvePedal.h"
 #include "Board/BassPedal.h"
+#include "Board/VocalPedal.h"
 #include "Board/State.h"
 #include "Presets/ModePresets.h"
 #include <cstdio>
 #include <functional>
 #include <thread>
+#include <filesystem>
+#include <random>
 #include <chrono>
 using namespace pb;
 static int fails = 0;
@@ -98,7 +101,7 @@ int main() {
       Board c; c.prepare(FS, 256); juce::XmlElement outro("OUTRA_COISA"); CHECK(!loadState(c, outro));
       auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\"><PEDAL slot=\"3\" id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL slot=\"3\" id=\"valoria\"/><PEDAL slot=\"99\" id=\"valoria\"/><PEDAL slot=\"1\" id=\"fantasma\"/></PEDALBOARD_STATE>");
       CHECK(loadState(c, *ruim)); CHECK(c.inGainDb.load() == 24.f); CHECK(c.count() == 1 && c.pedal(3)); CHECK(c.pedal(3)->get("trim") == 0.f); CHECK(c.pedal(3)->get("sustain") == 100.f);
-      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 6 && findEffect("bass") && findEffect("valve") && findEffect("gate") && findEffect("equalizer")); }
+      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 7 && findEffect("vocal") && findEffect("bass") && findEffect("valve") && findEffect("gate") && findEffect("equalizer")); }
     // 12) Trocar pedais com o audio rodando (outra thread): sem travar, sem estragar o sinal
     { Board b; b.prepare(FS, 256); b.insert(0, std::make_unique<SustainPedal>()); std::atomic<bool> stop{false}; std::atomic<long> blocks{0}; bool ok = true;
       std::thread audio([&] { std::vector<float> l(128), r(128); long n = 0; while (!stop) { for (int i = 0; i < 128; ++i) l[(size_t) i] = r[(size_t) i] = 0.3f * std::sin(0.05f * (float) (n * 128 + i)); b.process(l.data(), r.data(), 128); for (int i = 0; i < 128; ++i) ok = ok && std::isfinite(l[(size_t) i]) && std::fabs(l[(size_t) i]) <= 1.f; ++n; ++blocks; } });
@@ -176,6 +179,20 @@ int main() {
       auto& bp = static_cast<BassPedal&>(v); auto pr = bp.toParams(); CHECK(pr.mode == bass::Mode::Drive && std::fabs(pr.gainDb - 20.f) < 1e-4f); pr.stage[2].tube = valve::TubeType::T6SN7; pr.stage[2].bias = 2.5; pr.oversampling = 8; pr.cabinet = 3; bp.fromParams(pr);
       CHECK(v.get("v3_tube") == 4.f && std::fabs(v.get("v3_bias") - 2.5f) < 1e-5f && v.get("os") == 3.f && v.get("cabinet") == 3.f); waitApplied(); run(0.3);
       const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); CHECK(c.pedal(0) && c.pedal(0)->get("v3_tube") == 4.f && c.pedal(0)->get("mode") == 5.f && c.pedal(0)->get("cabinet") == 3.f); }
+    // 22) VALVE ARCHITECT VOCAL na cadeia: parametros, take gravado e reproduzido NO INICIO do modulo (substitui o sinal que chega), estado/instancias
+    { const std::string base = (std::filesystem::temp_directory_path() / "pb_vocal_test").string(); std::error_code ec; std::filesystem::remove_all(base, ec);
+      auto b = std::make_unique<Board>(); b->prepare(FS, 256); auto vp = std::make_unique<VocalPedal>(); vp->setStorageBase(base); b->insert(0, std::move(vp)); auto& v = *b->pedal(0); auto& vpd = static_cast<VocalPedal&>(v); CHECK(v.numParams() == 99 && std::string(v.id()) == "vocal");
+      CHECK(std::fabs(v.get("hpf") - 20.f) < 1e-4f && v.get("headroom") == 6.f && v.get("wet_mix") == 100.f && v.get("even_harmonics") == 50.f);
+      auto blk = [&](const std::vector<float>& in, size_t at, std::vector<float>& out) { std::vector<float> l(256), r(256); for (int i = 0; i < 256; ++i) l[(size_t) i] = r[(size_t) i] = in[at + (size_t) i]; b->process(l.data(), r.data(), 256); out.insert(out.end(), l.begin(), l.end()); };
+      std::vector<float> mic((size_t) (FS * 2)); for (size_t i = 0; i < mic.size(); ++i) mic[i] = (float) (0.2 * std::sin(2 * M_PI * 300.0 * (double) i / FS)); auto& rec = vpd.channel().rec; CHECK(rec.record()); std::vector<float> o1; for (size_t at = 0; at + 256 <= mic.size(); at += 256) { blk(mic, at, o1); if ((at / 256) % 20 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+      rec.stopRecording(); for (int i = 0; i < 200 && !rec.hasTake(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5)); CHECK(rec.hasTake() && rec.current().frames >= mic.size() - 256);
+      // reproduz: o microfone (ruido) e ignorado; a saida segue o take (300 Hz) mesmo com outro sinal na entrada
+      CHECK(rec.play()); std::this_thread::sleep_for(std::chrono::milliseconds(150)); std::vector<float> noise((size_t) FS); std::mt19937 rng(4); std::normal_distribution<float> nd(0.f, 0.3f); for (auto& x : noise) x = nd(rng); std::vector<float> o2; for (size_t at = 0; at + 256 <= noise.size() / 2; at += 256) { blk(noise, at, o2); if ((at / 256) % 8 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(3)); }
+      double re = 0, im = 0, tot = 0; for (size_t i = 12000; i < o2.size(); ++i) { re += o2[i] * std::sin(2 * M_PI * 300.0 * (double) i / FS); im += o2[i] * std::cos(2 * M_PI * 300.0 * (double) i / FS); tot += (double) o2[i] * o2[i]; } const double frac = (re * re + im * im) * 2.0 / ((double) (o2.size() - 12000) * tot);
+      std::printf("VALVE ARCHITECT VOCAL na cadeia: take de 300 Hz tocado com ruido na entrada: fracao da energia em 300 Hz = %.3f (1.0 = so o take) ; fonte TAKE = %d\n", frac, (int) rec.sourceIsTake()); CHECK(frac > 0.9 && rec.sourceIsTake()); rec.stop();
+      v.set("deesser_amount", 40.f); v.set("v2_tube", 6.f); v.set("v2_bias", 2.2f); v.set("os", 3.f); auto pr = vpd.toParams(); CHECK(std::fabs(pr.deesser - 0.4f) < 1e-5f && pr.stage[1].tube == valve::TubeType::EF86 && pr.oversampling == 8); std::this_thread::sleep_for(std::chrono::milliseconds(400));
+      const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); CHECK(c.pedal(0) && c.pedal(0)->get("v2_tube") == 6.f && c.pedal(0)->get("deesser_amount") == 40.f);
+      auto* c0 = static_cast<VocalPedal*>(c.pedal(0)); CHECK(c0 && c0->instance() == vpd.instance()); auto o = std::make_unique<VocalPedal>(); CHECK(o->instance() != vpd.instance()); std::filesystem::remove_all(base, ec); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }

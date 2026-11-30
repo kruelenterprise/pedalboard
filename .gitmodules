@@ -16,3 +16,6 @@
 [submodule "external/basspreamp"]
 	path = external/basspreamp
 	url = https://github.com/kruelenterprise/basspreamp
+[submodule "external/vocalpreamp"]
+	path = external/vocalpreamp
+	url = https://github.com/kruelenterprise/vocalpreamp
