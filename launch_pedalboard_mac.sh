@@ -53,11 +53,13 @@ falha() {   # mostra os erros do compilador no fim da saida (o Xcode os enterra 
 if [ -n "$APP_EXISTENTE" ] && [ "$(cat build/.stamp 2>/dev/null || true)" = "$STAMP" ]; then kill $AVISO 2>/dev/null || true; open "$APP_EXISTENTE"; echo "Sem mudancas desde a ultima compilacao: aberto."; exit 0; fi
 if [ -f build/CMakeCache.txt ]; then cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >"$LOGB" 2>&1 || falha; else cmake -S . -B build -G Xcode >"$LOGB" 2>&1 || falha; fi
 cmake --build build --config Release --target PedalBoard -j 4 >>"$LOGB" 2>&1 || falha
-cmake --build build --config Release --target test_board -j 4 >>"$LOGB" 2>&1 || falha
-ctest --test-dir build -C Release --output-on-failure
 APP="$(find build -name 'PEDAL BOARD.app' -path '*Release*' | head -1)"
 [ -n "$APP" ] || { echo "PEDAL BOARD.app nao encontrado depois da compilacao."; exit 1; }
 printf "%s" "$STAMP" > build/.stamp
 kill $AVISO 2>/dev/null || true
 open "$APP"
 echo "PEDAL BOARD aberto: $APP"
+# Os testes automaticos rodam DEPOIS de abrir (em segundo plano), para o app abrir mais rapido. Se algum falhar, avisa na tela.
+TLOG="$HOME/Library/Logs/PEDALBOARD-tests.log"; mkdir -p "$HOME/Library/Logs"
+( cmake --build build --config Release --target test_board -j 4 >"$TLOG" 2>&1 && ctest --test-dir build -C Release --output-on-failure >>"$TLOG" 2>&1 ) \
+  || /usr/bin/osascript -e 'display notification "Os testes automaticos falharam nesta versao. Veja ~/Library/Logs/PEDALBOARD-tests.log" with title "PEDAL BOARD"' >/dev/null 2>&1 &
