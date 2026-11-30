@@ -1,0 +1,46 @@
+#pragma once
+// Texto do menu de ajuda (botao ? AJUDA). Escrito em portugues; manter fiel ao que o app realmente faz.
+inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
+
+1) COMO MONTAR O SEU TIMBRE
+- A guitarra entra pela esquerda (IN) e o som sai pela direita (OUT). Os efeitos ficam em 6 espacos (slots), na ordem em que o sinal passa: o da esquerda processa primeiro.
+- Abra EFFECTS LIBRARY e clique num efeito: ele entra no primeiro slot livre. Se voce clicou antes num slot vazio (+), ele entra naquele slot.
+- Cada clique adiciona UM efeito. Arraste um pedal para outro slot para trocar a ordem. O x no canto do pedal remove. Botao direito (ou Ctrl+clique) abre um menu.
+- A ordem muda o som: distorcao antes ou depois do compressor soam bem diferentes.
+
+2) LIGAR, DESLIGAR E ABRIR
+- Clique no PEDAL DE PE (o circulo de baixo) para ligar ou desligar o efeito. LED aceso = ligado.
+- Clique no corpo do pedal para abrir o painel dele, com os controles de verdade.
+- Cada efeito funciona aqui dentro e tambem como aplicativo separado.
+
+3) LIVE SNAPSHOTS (suas configuracoes)
+- Um snapshot guarda a cadeia INTEIRA: quais efeitos, em que ordem, ligados ou desligados e todos os ajustes.
+- Snapshot apagado: clique para GRAVAR a cadeia atual nele (ele acende em laranja).
+- Snapshot aceso: clique para CHAMAR aquela configuracao. O que esta em uso fica com o fundo laranja.
+- Para regravar um snapshot aceso: Ctrl+clique ou botao direito.
+- O Pedal Board abre vazio. Chame um snapshot para voltar a uma montagem. Os snapshots ficam salvos.
+
+4) PREFERENCIAS E AUDIO (SETUP)
+- Em SETUP escolha a interface de audio (entrada e saida), o canal da guitarra e o ganho de entrada.
+- As preferencias sao salvas sozinhas (a cada 10 s, ao mudar o dispositivo e ao fechar). Tem tambem o botao SALVAR PREFERENCIAS.
+- No rodape aparecem a taxa, o CPU e os dispositivos em uso (IN e OUT). As barras sob IN e OUT mostram o nivel do sinal: se a barra do IN nao mexe quando voce toca, o sinal nao esta chegando (confira o dispositivo, o canal e a permissao do microfone no macOS).
+- Desligue o Direct Monitor da interface, senao voce escuta a guitarra limpa por fora do app.
+- O botao grande do rodape e o volume de saida: arraste para cima ou para baixo; duplo clique volta a 0 dB.
+
+5) SUSTAIN: COMO FUNCIONA
+O compressor deixa o volume mais uniforme e aumenta o tempo que a nota se ouve. O painel tem tres modos de sustain:
+- SUSTAIN NORMAL (padrao): segura a nota SOZINHO, sem pedal. Enquanto a nota decai, o ganho sobe na mesma medida e o volume fica quase constante. O ataque da palhetada passa quase natural. TAIL define o quanto o ganho pode subir (mais TAIL = nota segurada por mais tempo); SUSTAIN LEVEL e o nivel final; TONE escurece o som sustentado. O NOISE GATE corta a nota quando ela cai abaixo do limiar: para segurar por mais tempo, baixe o gate (entra mais chiado).
+- PIANO SUSTAIN: funciona como o pedal de sustain de um piano. Com o pedal apertado, o que voce toca e repetido em laco e continua soando; notas novas se somam as antigas. Solte o pedal e o som se apaga (DAMPER = velocidade).
+- SOSTENUTO: ao apertar o pedal, congela so o que ja estava soando. Notas tocadas depois nao entram no congelado.
+- O pedal e o botao SUSTAIN / HOLD da tela (liga e desliga) ou um pedal MIDI real (CC#64, com meio-pedal). Os modos Piano e Sostenuto so soam com o pedal apertado.
+- RISE = tempo para o som sustentado entrar; LAYERS = camadas do laco; Organic Drift, Shimmer e Chorus so atuam nos modos Piano e Sostenuto.
+- Limite do metodo: o sustain por laco repete um trecho do som, entao pode soar como um pad e nao identico a nota original, e logo apos a nota o volume pode oscilar.
+
+6) ICONES DOS PEDAIS
+- Voce pode trocar a arte de cada efeito colocando um arquivo PNG (id do efeito + .png, por exemplo sustain.png e valoria.png) na pasta Application Support/PEDALBOARD/icons. Tamanho e posicao do pedal de pe: veja docs/ICONES.md no repositorio.
+
+7) ADICIONAR EFEITOS NOVOS
+- Na biblioteca, o cartao ADICIONAR EFEITO carrega um plugin VST3 ou AU, sem mexer no codigo.
+
+Nada aqui foi medido com guitarra real em todos os casos: ajuste de ouvido e me conte o que soar errado.
+)";

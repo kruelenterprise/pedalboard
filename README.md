@@ -36,3 +36,9 @@ Limite atual: 6 pedais na cadeia.
 - PRESETS, SETLISTS, MIDI Learn; plugin VST3/AU.
 - Trocar pedais/ordem com áudio rolando pode dar um pequeno estalo (sem crossfade na troca) e, raramente, um bloco sem processar.
 - Ordenação/visualização em lista da biblioteca são só a arte (ainda sem função).
+
+## Atualização (30/11)
+- **Abre vazio**: a cadeia não volta sozinha; chame um **snapshot** (gravados em laranja). Snapshot vazio: clique grava; aceso: clique chama; Ctrl/botão direito: regrava.
+- Anel do botão de volume de saída acompanha o giro. Liga/desliga **só no pedal de pé** (círculo). Ícones PNG próprios: `docs/ICONES.md`.
+- **Menu ? AJUDA** (explica o app e o SUSTAIN). Preferências salvas sozinhas.
+- SUSTAIN ganhou o modo **SUSTAIN NORMAL** (padrão, sem pedal).

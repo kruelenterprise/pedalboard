@@ -73,7 +73,7 @@ int main() {
       std::printf("ordem: SUSTAIN->VALORIA %.1f dBFS | VALORIA->SUSTAIN %.1f dBFS (2-3 s)\n", dbf(rms(y1, 2, 3)), dbf(rms(y2, 2, 3)));
       double diff = 0; for (size_t i = 24000; i < y1.size(); ++i) diff = std::max(diff, (double) std::fabs(y1[i] - y2[i])); CHECK(diff > 0.01); for (float v : y1) CHECK(std::isfinite(v)); for (float v : y2) CHECK(std::isfinite(v)); }
     // 8) CC#64 chega ao SUSTAIN: com o pedal apertado a nota continua depois do fim; sem pedal ela morre
-    { auto mk = [] { auto b = makeBoard(true); val(*b).bypass = true; auto& s = sus(*b); s.set("sustain", 0); s.set("level", 100); return b; };
+    { auto mk = [] { auto b = makeBoard(true); val(*b).bypass = true; auto& s = sus(*b); s.set("mode", 0); s.set("sustain", 0); s.set("level", 100); return b; };   // Piano: depende do pedal
       auto sem = mk(); auto com = mk(); auto y0 = run(*sem, 6.0, 0.3), y1 = run(*com, 6.0, 0.3, (int) (1.0 * FS));
       std::printf("com pedal CC#64: %.1f dBFS | sem pedal: %.1f dBFS (4-5 s)\n", dbf(rms(y1, 4, 5)), dbf(rms(y0, 4, 5))); CHECK(dbf(rms(y1, 4, 5)) > dbf(rms(y0, 4, 5)) + 20.0); }
     // 9) Robustez: NaN/infinito na entrada e blocos maiores que o maximo
@@ -103,6 +103,9 @@ int main() {
       v.adoptFromEngine(e); CHECK(v.get("mode") == 3.f); CHECK(std::fabs(v.get("gain") - 8.f) < 1e-3f); CHECK(std::fabs(v.get("bass") - 2.f) < 1e-3f); CHECK(std::fabs(v.get("master") - 6.f) < 1e-3f);
       CHECK(v.get("boost") == 1.f && v.get("valve") == 1.f); CHECK(std::fabs(v.get("input") - 6.f) < 0.01f); CHECK(std::fabs(v.get("output") + 3.f) < 0.01f); CHECK(v.get("gate") == -70.f);
       ValoriaPedal w; w.set("gain", 9.f); w.set("mode", 2); w.refreshEngine(); CHECK(std::fabs(w.engineRef().gain.load() - 0.9f) < 1e-4f); CHECK(w.engineRef().mode.load() == 2); }
+    // 14) SUSTAIN em modo NORMAL (padrao): segura a nota SEM pedal
+    { SustainPedal sp; CHECK(sp.get("mode") == 2.f); auto b = makeBoard(true); sus(*b).set("comp", 0); val(*b).bypass = true; auto y = run(*b, 4.0, 0.3); sus(*b).bypass = true; auto bp = makeBoard(true); sus(*bp).bypass = true; val(*bp).bypass = true; auto z = run(*bp, 4.0, 0.3);
+      std::printf("nota em 2-3 s sem pedal: SUSTAIN NORMAL %.1f dBFS | contornado %.1f dBFS\n", dbf(rms(y, 2, 3)), dbf(rms(z, 2, 3))); CHECK(dbf(rms(y, 2, 3)) > dbf(rms(z, 2, 3)) + 30.0); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
