@@ -180,6 +180,7 @@ public:
     }
     static juce::String effectHelp(const juce::String& n) {
         if (n == "SUSTAIN") return juce::String::fromUTF8("compressor valvulado + motor de sustain infinito (nota longa sem loop). Ponha ANTES da distorcao para prolongar a nota; cuidado com o ruido amplificado.");
+        if (n == "NOISE GATE") return juce::String::fromUTF8("noise gate de precisao (3 modos, histerese, hold, lookahead, sidechain) com buffer valvulado. Ponha DEPOIS da distorcao para limpar o chiado sem cortar o ataque.");
         if (n == "VALORIA") return juce::String::fromUTF8("pedal de distorcao valvulada com varios modos (5 tipos), gate, boost e EQ.");
         return juce::String::fromUTF8("efeito externo (plugin VST3/AU) carregado por voce.");
     }
@@ -538,6 +539,9 @@ private:
         auto closer = [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); };
         if (auto* vp = dynamic_cast<pb::ValoriaPedal*>(p)) {          // interface propria do VALORIA
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ValoriaHost>(*vp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1152.0 / 872.0, closer);
+            editorBounds = { 24, 118, 1624, 812 };
+        } else if (auto* gp = dynamic_cast<pb::GatePedal*>(p)) {      // interface propria do NOISE GATE
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::GateHost>(*gp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1672.0 / 941.0, closer);
             editorBounds = { 24, 118, 1624, 812 };
         } else if (auto* sp = dynamic_cast<pb::SustainPedal*>(p)) {   // interface propria do SUSTAIN
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::SustainHost>(*sp), 1672.0 / 941.0, closer);

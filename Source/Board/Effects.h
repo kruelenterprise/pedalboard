@@ -2,6 +2,7 @@
 // PEDAL BOARD - catalogo dos efeitos que EXISTEM (cada um vem de um repositorio proprio). A biblioteca da interface mostra so estes.
 #include "SustainPedal.h"
 #include "ValoriaPedal.h"
+#include "GatePedal.h"
 #include <functional>
 #include <string>
 #include <algorithm>
@@ -34,6 +35,7 @@ private:
     Registry() {
         items.push_back({ "sustain", "SUSTAIN", "COMPRESSOR + INFINITE SUSTAIN", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new SustainPedal()); }, false });
         items.push_back({ "valoria", "VALORIA", "TUBE MULTI-DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValoriaPedal()); }, false });
+        items.push_back({ "gate", "NOISE GATE", "PRECISION GATE & SUPPRESSOR", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new GatePedal()); }, false });
     }
     std::vector<EffectInfo> items;
 };

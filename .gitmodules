@@ -4,3 +4,6 @@
 [submodule "external/valoria"]
 	path = external/valoria
 	url = https://github.com/kruelenterprise/valoria
+[submodule "external/noisegate"]
+	path = external/noisegate
+	url = https://github.com/kruelenterprise/noisegate

@@ -5,6 +5,9 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Board/SustainPedal.h"
 #include "Board/ValoriaPedal.h"
+#include "Board/GatePedal.h"
+#include "Gate/GateEngine.h"       // PRECISION GATE: nucleo e pecas de interface entram antes, fora de namespace
+#include "GateApp/GateUi.h"
 #include "Sustain/MidiMap.h"        // tudo que as janelas dos produtos incluem tem de entrar ANTES, fora de namespace
 #include "Presets/ModePresets.h"
 #include "BinaryData.h"
@@ -22,6 +25,9 @@ namespace pbsustain {
 }
 namespace pbvaloria {
 #include "Interface/MainComponent.h"
+}
+namespace pbgate {
+#include "GateApp/MainComponent.h"
 }
 
 namespace pbpanel {
@@ -41,6 +47,31 @@ public:
 private:
     void timerCallback() override { sync(); }
     pb::ValoriaPedal& pedal; std::unique_ptr<pbvaloria::MainComponent> panel;
+};
+
+// Painel do NOISE GATE (PRECISION GATE). Mesma janela do produto, embutida; os 12 knobs e os botoes viram parametros do pedal.
+class GateHost : public juce::Component, private juce::Timer {
+public:
+    GateHost(pb::GatePedal& p, std::function<bool()> bypassed, std::function<void()> toggleBypass) : pedal(p) {
+        panel = std::make_unique<pbgate::MainComponent>(true); panel->setEmbedded(true); panel->onBypassToggle = std::move(toggleBypass); panel->isBypassed = std::move(bypassed);
+        juce::XmlElement x("GATE_STATE");
+        for (int i = 0; i < 12; ++i) x.setAttribute(juce::String("k") + juce::String(i), (double) pedal.get(knobIds[i]));
+        x.setAttribute("modo", (int) pedal.get("mode")); x.setAttribute("buffer", (int) pedal.get("buffer")); x.setAttribute("look", pedal.get("look") >= 0.5f); x.setAttribute("aud", pedal.get("aud") >= 0.5f);
+        x.setAttribute("auto", pedal.get("autorel") >= 0.5f); x.setAttribute("ext", false); x.setAttribute("ativo", true);
+        panel->restoreState(x); addAndMakeVisible(*panel); startTimerHz(20);
+    }
+    ~GateHost() override { stopTimer(); sync(); }
+    void resized() override { panel->setBounds(getLocalBounds()); }
+    void sync() {
+        auto x = panel->createState(); if (!x) return;
+        auto upd = [this](const char* id, double v) { const int i = pedal.indexOf(id); if (i >= 0 && std::fabs((double) pedal.get(i) - v) > 1e-4) pedal.set(i, (float) v); };
+        for (int i = 0; i < 12; ++i) upd(knobIds[i], x->getDoubleAttribute(juce::String("k") + juce::String(i), (double) pedal.get(knobIds[i])));
+        upd("mode", x->getIntAttribute("modo")); upd("buffer", x->getIntAttribute("buffer")); upd("look", x->getBoolAttribute("look") ? 1 : 0); upd("aud", x->getBoolAttribute("aud") ? 1 : 0); upd("autorel", x->getBoolAttribute("auto") ? 1 : 0);
+    }
+private:
+    void timerCallback() override { sync(); panel->feedMeters(pedal.mIn.load(), pedal.mGr.load()); }
+    static constexpr const char* knobIds[12] = { "trim", "threshold", "hysteresis", "range", "attack", "hold", "release", "schpf", "sclpf", "warmth", "blend", "output" };
+    pb::GatePedal& pedal; std::unique_ptr<pbgate::MainComponent> panel;
 };
 
 // Painel do SUSTAIN. Estado dos controles <-> parametros do pedal (mesmas unidades; tabela abaixo).

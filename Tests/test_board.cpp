@@ -3,6 +3,7 @@
 #include "Board/Board.h"
 #include "Board/SustainPedal.h"
 #include "Board/ValoriaPedal.h"
+#include "Board/GatePedal.h"
 #include "Board/State.h"
 #include "Presets/ModePresets.h"
 #include <cstdio>
@@ -94,7 +95,7 @@ int main() {
       Board c; c.prepare(FS, 256); juce::XmlElement outro("OUTRA_COISA"); CHECK(!loadState(c, outro));
       auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\"><PEDAL slot=\"3\" id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL slot=\"3\" id=\"valoria\"/><PEDAL slot=\"99\" id=\"valoria\"/><PEDAL slot=\"1\" id=\"fantasma\"/></PEDALBOARD_STATE>");
       CHECK(loadState(c, *ruim)); CHECK(c.inGainDb.load() == 24.f); CHECK(c.count() == 1 && c.pedal(3)); CHECK(c.pedal(3)->get("trim") == 0.f); CHECK(c.pedal(3)->get("sustain") == 100.f);
-      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 2); }
+      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 3 && findEffect("gate")); }
     // 12) Trocar pedais com o audio rodando (outra thread): sem travar, sem estragar o sinal
     { Board b; b.prepare(FS, 256); b.insert(0, std::make_unique<SustainPedal>()); std::atomic<bool> stop{false}; std::atomic<long> blocks{0}; bool ok = true;
       std::thread audio([&] { std::vector<float> l(128), r(128); long n = 0; while (!stop) { for (int i = 0; i < 128; ++i) l[(size_t) i] = r[(size_t) i] = 0.3f * std::sin(0.05f * (float) (n * 128 + i)); b.process(l.data(), r.data(), 128); for (int i = 0; i < 128; ++i) ok = ok && std::isfinite(l[(size_t) i]) && std::fabs(l[(size_t) i]) <= 1.f; ++n; ++blocks; } });
@@ -139,6 +140,14 @@ int main() {
         for (int k = 0; k < 9; ++k) { if (k == 1) q.gn = 6.5f; if (k == 2) q.pres = 7.6f; if (k == 3) q.tre = 6.6f; if (k == 4) q.mid = 5.6f; if (k == 5) q.bs = 4.8f; if (k == 6) q.sat = 6.2f; if (k == 7) q.pre = 5.5f; if (k == 8) q.res = 3.8f; (void) steps; double o[6]; bands(3, q, o); std::printf("DIAG modo 3 acumulado %-10s: 100-250 %+5.1f | 250-500 %+5.1f | 500-1k %+5.1f | 2-4k %+5.1f | 4-8k %+5.1f\n", nm[k], o[0], o[1], o[2], o[4], o[5]); } }
       for (int m = 0; m < 5; ++m) { const auto pr = valoria::defaultPresets()[(size_t) m]; const P nw{ pr.presence * 10, pr.treble * 10, pr.resonance * 10, pr.mid * 10, pr.gain * 10, pr.bass * 10, pr.saturation * 10, pr.preamp * 10 }; double o[6], n[6]; bands(m, old, o); bands(m, nw, n);
           std::printf("VALORIA modo %d antigo: 100-250 %+5.1f | 250-500 %+5.1f | 500-1k %+5.1f | 2-4k %+5.1f | 4-8k %+5.1f   ||  v2: %+5.1f %+5.1f %+5.1f %+5.1f %+5.1f\n", m, o[0], o[1], o[2], o[4], o[5], n[0], n[1], n[2], n[4], n[5]); } }
+    // 18) NOISE GATE na cadeia (depois do VALORIA): chiado entre as notas cai muito; a nota tocada passa sem perder nivel
+    { auto b = std::make_unique<Board>(); b->prepare(FS, 256); b->insert(0, std::make_unique<ValoriaPedal>()); b->insert(1, std::make_unique<GatePedal>()); auto& v = val(*b); v.set("mode", 3); v.set("gain", 7);
+      auto& gt = *b->pedal(1); gt.set("threshold", -16.f); gt.set("hysteresis", 3.f); gt.set("range", 60.f); gt.set("release", 80.f); gt.set("hold", 40.f);
+      auto go = [&](bool gateOn) { gt.bypass = !gateOn; std::vector<float> out; std::vector<float> l(256), r(256); std::uint32_t sd = 5;
+          for (int blk = 0; blk < (int) (3.0 * FS / 256); ++blk) { for (int i = 0; i < 256; ++i) { const double t = (blk * 256 + i) / FS; sd = sd * 1664525u + 1013904223u; const float w = ((sd >> 9) / 8388608.f - 1.f); double x = 0.0002 * w; if (t < 1.0) x += 0.25 * std::exp(-t * 3.0) * (std::sin(2 * M_PI * 196 * t) + 0.5 * std::sin(2 * M_PI * 392 * t)); l[(size_t) i] = r[(size_t) i] = (float) x; }
+              b->process(l.data(), r.data(), 256); out.insert(out.end(), l.begin(), l.end()); } return out; };
+      auto yOn = go(true), yOff = go(false); const double hissOn = dbf(rms(yOn, 2.0, 3.0)), hissOff = dbf(rms(yOff, 2.0, 3.0)), noteOn = dbf(rms(yOn, 0.1, 0.4)), noteOff = dbf(rms(yOff, 0.1, 0.4));
+      std::printf("NOISE GATE depois do VALORIA: chiado entre notas %.1f dBFS (sem gate %.1f) | nota %.1f dBFS (sem gate %.1f)\n", hissOn, hissOff, noteOn, noteOff); CHECK(hissOn < hissOff - 25.0); CHECK(std::fabs(noteOn - noteOff) < 1.5); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }
