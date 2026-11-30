@@ -310,7 +310,7 @@ private:
     void loadIcons() {
         icons.clear(); builtinArt.clear();
         auto def = [this](const char* id, const void* d, int n) { auto im = juce::ImageCache::getFromMemory(d, n); if (im.isValid()) { icons[id] = im; builtinArt.insert(id); } };   // arte oficial embutida (substituivel por icons/<id>.png)
-        def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize);
+        def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize); def("valve", BinaryData::Card_valve_png, BinaryData::Card_valve_pngSize);
         const auto dir = dataFile("x").getParentDirectory().getChildFile("icons"); dir.createDirectory();
         for (auto& e : pb::effects()) { const auto f = dir.getChildFile(iconName(e.id)); if (f.existsAsFile()) { auto im = juce::ImageFileFormat::loadFrom(f); if (im.isValid()) { icons[e.id] = im; builtinArt.erase(e.id); } } }
     }
@@ -459,7 +459,7 @@ private:
         if (auto it = icons.find(e.id); it != icons.end()) {   // arte do usuario: so o LED e desenhado por cima (o pedal de pe ja esta na arte)
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f); g.drawImage(it->second, r);
             if (!lit) { g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r, 14.f); }
-            const float k = r.getHeight() / 232.f, ly = r.getY() + (builtinArt.count(e.id) ? (e.id == "equalizer" ? 154.f : 163.5f) : kLedY) * k;
+            const float k = r.getHeight() / 232.f, ly = r.getY() + (builtinArt.count(e.id) ? (e.id == "equalizer" ? 154.f : (e.id == "valve" ? 142.7f : 163.5f)) : kLedY) * k;
             g.setColour(lit ? juce::Colour(0xffff4a2a) : juce::Colour(0xff3a1c18)); g.fillEllipse(r.getCentreX() - 7.f * k, ly - 7.f * k, 14.f * k, 14.f * k);
             if (lit) { g.setColour(juce::Colour(0xffff4a2a).withAlpha(0.3f)); g.fillEllipse(r.getCentreX() - 13.f * k, ly - 13.f * k, 26.f * k, 26.f * k); }
             if (library) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(14.f).withKerningFactor(0.1f)); g.drawText("+ ADICIONAR", r.withTrimmedTop(r.getHeight() - 8).translated(0, 14), juce::Justification::centred); }
