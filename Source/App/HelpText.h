@@ -13,12 +13,13 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 - Clique no corpo do pedal para abrir o painel dele, com os controles de verdade.
 - Cada efeito funciona aqui dentro e tambem como aplicativo separado.
 
-3) LIVE SNAPSHOTS (suas configuracoes)
+3) LIVE SNAPSHOTS (suas configuracoes) - CHAVES LIGA/DESLIGA
 - Um snapshot guarda a cadeia INTEIRA: quais efeitos, em que ordem, ligados ou desligados e todos os ajustes.
-- Snapshot apagado: clique para GRAVAR a cadeia atual nele (ele acende em laranja).
-- Snapshot aceso: clique para CHAMAR aquela configuracao. O que esta em uso fica com o fundo laranja.
-- Para regravar um snapshot aceso: Ctrl+clique ou botao direito.
-- O Pedal Board abre vazio. Chame um snapshot para voltar a uma montagem. Os snapshots ficam salvos.
+- Snapshot VAZIO (apagado e sem contorno): clique GRAVA a cadeia atual nele e ele fica ligado.
+- Snapshot GRAVADO e apagado (contorno laranja fraco): clique LIGA - chama aquela configuracao; o que estava ligado apaga.
+- Snapshot LIGADO (cheio, laranja): clique DESLIGA. Se voce nao mexeu na cadeia, ela volta ao que estava antes de ligar; se mexeu, a cadeia fica como esta.
+- Para regravar um snapshot: Ctrl+clique ou botao direito.
+- O Pedal Board abre vazio. Ligue um snapshot para voltar a uma montagem. Os snapshots ficam salvos.
 
 4) PREFERENCIAS E AUDIO (SETUP)
 - Em SETUP escolha a interface de audio (entrada e saida), o canal da guitarra e o ganho de entrada.
@@ -29,13 +30,13 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 
 5) SUSTAIN: COMO FUNCIONA
 O SUSTAIN e um compressor mais um motor de sustain. Os tres botoes de modo sao LIGA/DESLIGA (um de cada vez; apertar o que esta aceso desliga o sustain e fica so o compressor):
-- INFINITE SUSTAIN (padrao): segura a nota que voce tocou ate a PROXIMA PALHETADA, sem pedal. Primeiro um nivelador mantem o volume enquanto a nota decai (o ataque da palhetada passa natural). Quando a nota ja caiu uns 12 dB, o programa congela um trecho do som e o repete: se for uma nota so, repete um numero inteiro de periodos (sem clique e sem mudar o timbre); se for acorde, repete 0,3 s com emenda suave. Tocar outra nota troca o som sustentado. Se voce abafar a corda de repente, ele nao congela. TAIL = quanto tempo a nota congelada dura (10 s = infinito); SUSTAIN LEVEL = volume; TONE = escurece o som.
+- INFINITE SUSTAIN (padrao): prolonga a nota que voce tocou, sem pedal, sem loop e sem sampler. E so ganho automatico: enquanto a nota decai, o volume e mantido; o ataque da palhetada passa natural. O NOISE GATE e o PISO: acima dele o volume e mantido, abaixo dele a nota se apaga suavemente em cerca de meio segundo (nao e uma porta cortando). Para a nota durar MAIS, baixe o NOISE GATE (entra mais chiado); para menos chiado, suba. TAIL = ate quanto o ganho pode subir; SUSTAIN LEVEL = volume; TONE = escurece. A duracao e a faixa entre o nivel da nota e o piso dividida pela queda natural da corda (ex.: nota a -16 dBFS, piso -62 dB, queda de 8 dB/s = uns 5 s).
 - PIANO SUSTAIN: como o pedal de sustain de um piano. Exige pedal: com o pedal apertado o que voce toca e repetido em laco e notas novas se somam as antigas. Solte o pedal e o som se apaga (DAMPER = velocidade).
 - SOSTENUTO: ao apertar o pedal, congela so o que ja estava soando; notas tocadas depois nao entram.
 - Pedal = botao SUSTAIN / HOLD da tela ou pedal MIDI real (CC#64, com meio-pedal).
 - NOISE GATE: corta o chiado entre as notas. O sustain amplifica tudo; se chiar, suba o gate. Ele tambem impede o nivelador de amplificar sinal abaixo do limiar.
 - Organic Drift, Shimmer e Chorus so atuam nos modos Piano e Sostenuto.
-- Limite do metodo: o sustain repete o som (nao e a corda de verdade). Piano e Sostenuto podem soar como pad e o volume pode oscilar logo apos a nota.
+- Piano e Sostenuto sao os unicos modos que usam laco (repetem o som); podem soar como pad e o volume pode oscilar logo apos a nota.
 
 6) ICONES DOS PEDAIS
 - Voce pode trocar a arte de cada efeito colocando um arquivo PNG (id do efeito + .png, por exemplo sustain.png e valoria.png) na pasta Application Support/PEDALBOARD/icons. Tamanho e posicao do pedal de pe: veja docs/ICONES.md no repositorio.

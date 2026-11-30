@@ -102,6 +102,19 @@ public:
     }
     // snapshot = estado da cadeia inteira naquele momento
     void storeSnap(int i) { snaps[(size_t) i] = pb::saveState(board)->toString(); currentSnap = i; flash("SNAPSHOT " + juce::String(i + 1) + " GRAVADO"); }
+    // Snapshot = chave LIGA/DESLIGA. Vazio: clique grava (e fica ligado). Gravado: clique LIGA (chama a configuracao; os outros apagam);
+    // clique no ligado DESLIGA: se a cadeia nao foi mexida, volta ao que estava antes de ligar; se foi mexida, mantem como esta.
+    void snapClick(int i, bool overwrite) {
+        if (overwrite || snaps[(size_t) i].isEmpty()) { storeSnap(i); baseState.clear(); return; }
+        if (i == currentSnap) {
+            const auto now = pb::saveState(board)->toString(); currentSnap = -1;
+            if (baseState.isNotEmpty() && now == snaps[(size_t) i]) { auto x = juce::parseXML(baseState); closeEditor(); if (x) pb::loadState(board, *x); flash("SNAPSHOT " + juce::String(i + 1) + " DESLIGADO: voltou ao que estava antes"); }
+            else flash("SNAPSHOT " + juce::String(i + 1) + " DESLIGADO (a cadeia foi alterada: mantida como esta)");
+            baseState.clear(); return; }
+        if (currentSnap < 0) baseState = pb::saveState(board)->toString();       // guarda o que estava antes de ligar o primeiro
+        recallSnap(i);
+    }
+    juce::String baseState;
     void recallSnap(int i) {
         auto x = juce::parseXML(snaps[(size_t) i]); closeEditor();
         if (x && pb::loadState(board, *x)) { currentSnap = i; flash("SNAPSHOT " + juce::String(i + 1)); } else flash("SNAPSHOT " + juce::String(i + 1) + ": ESTADO INVALIDO");
@@ -176,7 +189,7 @@ public:
         if (page == 0) {
             for (int i = 0; i < 6; ++i) { if (!pbui::kSlotRect[i].contains(p)) continue;
                 if (!board.pedal(i)) { pendingSlot = i; category = -1; page = 1; flash("ESCOLHA UM EFEITO PARA O SLOT " + juce::String(i + 1)); pageChanged(); } return; }
-            for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) { if (e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown() || snaps[(size_t) i].isEmpty()) storeSnap(i); else recallSnap(i); repaint(); return; }
+            for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) { snapClick(i, e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown()); repaint(); return; }
             if (pbui::kAddBtn.contains(p)) { pendingSlot = -1; page = 1; pageChanged(); return; }
         } else {
             const auto infos = visibleEffects();
@@ -268,14 +281,14 @@ private:
         // medidores de entrada/saida sob IN e OUT
         meterBar(g, { 366, 468, 52, 7 }, board.inPeak.load()); meterBar(g, { 1583, 468, 52, 7 }, board.outPeak.load());
         // snapshots: vazio = apagado; gravado = laranja aceso; o que esta em uso = laranja cheio
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(15.f)); g.drawText("vazio: clique para GRAVAR a cadeia atual   -   aceso: clique para CHAMAR   -   Ctrl/botao direito: regravar", 700, 770, 900, 22, juce::Justification::centredLeft);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(15.f)); g.drawText("vazio: clique GRAVA   -   apagado: clique LIGA (chama)   -   aceso: clique DESLIGA   -   Ctrl/botao direito: regravar", 700, 770, 900, 22, juce::Justification::centredLeft);
         for (int i = 0; i < 6; ++i) {
             const auto r = pbui::kSnapRect[i]; g.setColour(juce::Colour(0xff0a0c0d)); g.fillRoundedRectangle(r.expanded(5.f), 16.f); g.setColour(juce::Colour(0xff0e1012)); g.fillRoundedRectangle(r.reduced(1.f), 12.f);
             const bool cur = i == currentSnap, has = snaps[(size_t) i].isNotEmpty();
-            if (cur) { g.setColour(pbui::orange.withAlpha(0.30f)); g.fillRoundedRectangle(r.reduced(2.f), 12.f); }
-            if (has) { for (int k = 3; k >= 1; --k) { g.setColour(pbui::orange.withAlpha(0.10f * (float) (4 - k))); g.drawRoundedRectangle(r.reduced(1.5f).expanded((float) k * 1.5f), 12.f + (float) k, 3.f); } }
-            g.setColour(has ? pbui::orange : juce::Colour(0xff4a4d50)); g.drawRoundedRectangle(r.reduced(1.5f), 12.f, cur ? 3.5f : (has ? 2.4f : 1.4f));
-            g.setColour(has ? (cur ? juce::Colours::white : pbui::orange) : pbui::dim); g.setFont(juce::FontOptions(34.f)); g.drawText(juce::String(i + 1), r, juce::Justification::centred);
+            if (cur) { g.setColour(pbui::orange.withAlpha(0.55f)); g.fillRoundedRectangle(r.reduced(2.f), 12.f);
+                for (int k = 4; k >= 1; --k) { g.setColour(pbui::orange.withAlpha(0.12f * (float) (5 - k))); g.drawRoundedRectangle(r.reduced(1.5f).expanded((float) k * 1.6f), 12.f + (float) k, 3.f); } }
+            g.setColour(cur ? pbui::orange : (has ? pbui::orange.withAlpha(0.42f) : juce::Colour(0xff4a4d50))); g.drawRoundedRectangle(r.reduced(1.5f), 12.f, cur ? 3.5f : (has ? 1.8f : 1.4f));
+            g.setColour(has ? (cur ? juce::Colours::white : pbui::orange.withAlpha(0.7f)) : pbui::dim); g.setFont(juce::FontOptions(34.f)); g.drawText(juce::String(i + 1), r, juce::Justification::centred);
         }
         // estado do audio, CPU e botao de saida
         g.setColour(juce::Colour(0xff0f0f10)); g.fillRect(pbui::R(1364, 812, 156, 62));
