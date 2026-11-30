@@ -52,7 +52,7 @@ public:
         deviceManager.addMidiInputDeviceCallback({}, this);
         for (auto& dev : juce::MidiInput::getAvailableDevices()) deviceManager.setMidiInputDeviceEnabled(dev.identifier, true);
         deviceManager.addChangeListener(this);      // qualquer mudanca de dispositivo/canal e salva na hora
-        resized(); startTimerHz(30);
+        loadTimbre(); resized(); startTimerHz(30);
     }
     ~MainComponent() override {
         stopTimer(); deviceManager.removeChangeListener(this); deviceManager.removeMidiInputDeviceCallback({}, this);
@@ -78,6 +78,29 @@ public:
         for (int c = 0; c < nch; ++c) { float* o = buf->getWritePointer(c, info.startSample); const float* src = (c == 1) ? r.data() : l.data(); for (int i = 0; i < n; ++i) o[i] = src[i]; }
     }
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m) override { if (m.isController()) board.midiCC(m.getControllerNumber(), m.getControllerValue()); }
+
+    // TIMBRE (a cadeia de efeitos com todos os ajustes): so e gravado quando o usuario escolhe SALVAR ao fechar; volta sozinho ao abrir.
+    juce::String timbreNow() const { return pb::saveState(board)->toString(); }
+    bool hasPedals() const { for (int i = 0; i < 6; ++i) if (board.pedal(i)) return true; return false; }
+    bool timbreChanged() const { return hasPedals() ? timbreNow() != timbreSaved : timbreSaved.isNotEmpty(); }
+    bool saveTimbre() {
+        const auto f = dataFile("pedalboard-timbre.xml");
+        if (!hasPedals()) { f.deleteFile(); timbreSaved = {}; return true; }
+        const auto t = timbreNow(); auto x = juce::parseXML(t); if (!x || !x->writeTo(f)) return false; timbreSaved = t; return true;
+    }
+    void loadTimbre() {
+        auto x = juce::parseXML(dataFile("pedalboard-timbre.xml")); if (!x) return;
+        closeEditor(); if (pb::loadState(board, *x)) timbreSaved = timbreNow();
+    }
+    // Chamado ao fechar o app: pergunta se salva o timbre. done(true) = pode fechar.
+    void confirmQuit(std::function<void(bool)> done) {
+        savePrefs();
+        if (!timbreChanged()) { done(true); return; }
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle("Salvar o timbre?")
+            .withMessage(juce::String::fromUTF8("Voce alterou a cadeia de efeitos. Se nao salvar, o timbre atual sera perdido.")).withButton("Salvar e sair").withButton(juce::String::fromUTF8("Sair sem salvar")).withButton("Cancelar").withAssociatedComponent(this),
+            [this, done](int r) { if (r == 1) { if (saveTimbre()) done(true); else { flash("NAO FOI POSSIVEL SALVAR"); done(false); } } else done(r == 2); });
+    }
+    juce::String timbreSaved;
 
     // Preferencias: dispositivos de audio, canal, ganho de entrada, cadeia e snapshots. Salva sozinho (a cada 10 s, ao mudar o
     // dispositivo e ao sair) e no botao SALVAR PREFERENCIAS do SETUP. Nao precisa configurar de novo na proxima vez.
@@ -207,6 +230,9 @@ public:
         }
     }
     void mouseDoubleClick(const juce::MouseEvent&) override {}
+    // autoteste: coloca 2 efeitos, muda um parametro, salva o timbre; devolve a assinatura da cadeia
+    juce::String timbreSelfTestSave() { int n = 0; for (auto& e : pb::effects()) { if (n >= 2) break; board.insertFirstFree(e.make()); ++n; } if (auto* p = board.pedal(0)) p->set(0, p->get(0) * 0.5f + 0.1f); const bool changed = timbreChanged(); const bool ok = saveTimbre(); return juce::String(changed && ok ? "OK " : "FALHOU ") + juce::String(timbreNow().hashCode64()); }
+    juce::String timbreSelfTestLoad() { return juce::String(hasPedals() && !timbreChanged() ? "OK " : "FALHOU ") + juce::String(timbreNow().hashCode64()); }
     void openEditorForTest(int slot) { openEditor(slot); }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
 
