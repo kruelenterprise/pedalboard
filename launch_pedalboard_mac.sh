@@ -12,10 +12,11 @@ cd "$REPO"
 # (o "Atualizar e Abrir PEDAL BOARD.command" usa). Em segundo plano, avisa se existe versao nova.
 MODE="${1:-}"
 APP_EXISTENTE="$(find build -name 'PEDAL BOARD.app' -path '*Release*' 2>/dev/null | head -1 || true)"
+# O icone da Mesa SEMPRE atualiza sozinho: se ha versao nova no GitHub, baixa, compila e abre a nova. Se nao ha (ou esta sem internet), abre na hora.
 if [ "$MODE" != "--update" ] && [ -n "$APP_EXISTENTE" ]; then
-  open "$APP_EXISTENTE"
-  ( git fetch -q origin 2>/dev/null && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ] && /usr/bin/osascript -e 'display notification "Ha uma versao nova. Rode: Atualizar e Abrir PEDAL BOARD.command" with title "PEDAL BOARD"' ) >/dev/null 2>&1 &
-  exit 0
+  NOVA=0
+  if ( git fetch -q origin ) >/dev/null 2>&1 && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then NOVA=1; fi
+  if [ "$NOVA" = 0 ]; then open "$APP_EXISTENTE"; exit 0; fi
 fi
 
 # Fase 1: atualiza o codigo e RECARREGA este script (o git pode ter trocado este proprio arquivo)
