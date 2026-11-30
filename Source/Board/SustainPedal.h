@@ -37,6 +37,12 @@ public:
             { "drift", "Organic Drift", 0, 100, 0, Kind::Continuous, "", "%" },
             { "shimmer", "Shimmer (+1 oct)", 0, 100, 0, Kind::Continuous, "", "%" },
             { "chorus", "Chorus", 0, 100, 0, Kind::Continuous, "", "%" },
+            { "i_resp", "INFINITE Response", 40, 400, 120, Kind::Continuous, "", "ms", true },
+            { "i_margin", "INFINITE Noise Margin", 3, 15, 8, Kind::Continuous, "", "dB" },
+            { "i_fade", "INFINITE Fade", 1.5f, 8, 3, Kind::Continuous },
+            { "i_bright", "INFINITE Bright", -6, 12, 0, Kind::Continuous, "", "dB" },
+            { "i_bloom", "INFINITE Bloom (harmonics)", 0, 100, 60, Kind::Continuous, "", "%" },
+            { "i_bloomtime", "INFINITE Bloom Time", 1, 8, 2, Kind::Continuous, "", "s" },
         });
     }
     const char* name() const override { return "SUSTAIN"; }
@@ -72,7 +78,7 @@ private:
         const int top = (int) v("topology"); p.comp.topology = top == 0 ? sustain::Topology::FET : (top == 1 ? sustain::Topology::Optical : sustain::Topology::Tube);
         p.comp.knee = (int) v("knee") == 0 ? sustain::Knee::Soft : sustain::Knee::Hard; p.comp.autoMakeup = v("autogain") >= 0.5f;
         p.compActive = v("comp") >= 0.5f; p.warmth01 = v("warmth") / 100.f;
-        p.harmonics = get("harmonics") >= 0.5f;
+        p.harmonics = get("harmonics") >= 0.5f; p.responseMs = v("i_resp"); p.marginDb = v("i_margin"); p.fadeKnee = v("i_fade"); p.brightDb = v("i_bright"); p.bloomAmt = v("i_bloom") / 100.f; p.bloomSec = v("i_bloomtime");
         const int md = (int) v("mode"); p.sus.mode = md == 0 ? sustain::SustainMode::Piano : (md == 1 ? sustain::SustainMode::Sostenuto : (md == 2 ? sustain::SustainMode::Infinite : sustain::SustainMode::Off));
         p.sus.levelDb = 20.f * std::log10(std::max(v("level") / 100.f, 0.001f)); p.sus.riseMs = v("rise"); p.sus.tailMs = v("tail");
         p.sus.drift01 = v("drift") / 100.f; p.sus.shimmer01 = v("shimmer") / 100.f; p.sus.chorus01 = v("chorus") / 100.f;

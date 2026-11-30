@@ -50,6 +50,7 @@ public:
         panel = std::make_unique<pbsustain::MainComponent>(true); panel->setEmbedded(true);
         juce::XmlElement x("SUSTAIN_STATE");
         for (int i = 0; i < 18; ++i) x.setAttribute(juce::String("k") + juce::String(i), (double) pedal.get(knobIds[i]));
+        for (int a = 0; a < 6; ++a) x.setAttribute(juce::String("a") + juce::String(a), (double) pedal.get(altIds[a]));
         x.setAttribute("ratio", (int) pedal.get("ratio")); x.setAttribute("topologia", (int) pedal.get("topology")); x.setAttribute("knee", (int) pedal.get("knee"));
         x.setAttribute("modo", (int) pedal.get("mode")); x.setAttribute("rota", (int) pedal.get("routing")); x.setAttribute("autoGain", pedal.get("autogain") >= 0.5f); x.setAttribute("compOn", pedal.get("comp") >= 0.5f);
         panel->restoreState(x); panel->setHold(pedal.get("hold") >= 0.5f);
@@ -61,11 +62,13 @@ public:
         auto x = panel->createState(); if (!x) return;
         auto upd = [this](const char* id, double v) { const int i = pedal.indexOf(id); if (i >= 0 && std::fabs((double) pedal.get(i) - v) > 1e-4) pedal.set(i, (float) v); };
         for (int i = 0; i < 18; ++i) upd(knobIds[i], x->getDoubleAttribute(juce::String("k") + juce::String(i), (double) pedal.get(knobIds[i])));
+        for (int a = 0; a < 6; ++a) upd(altIds[a], x->getDoubleAttribute(juce::String("a") + juce::String(a), (double) pedal.get(altIds[a])));
         upd("ratio", x->getIntAttribute("ratio")); upd("topology", x->getIntAttribute("topologia")); upd("knee", x->getIntAttribute("knee")); upd("mode", x->getIntAttribute("modo"));
         upd("routing", x->getIntAttribute("rota")); upd("autogain", x->getBoolAttribute("autoGain") ? 1 : 0); upd("comp", x->getBoolAttribute("compOn") ? 1 : 0); upd("hold", panel->isHoldOn() ? 1 : 0); upd("harmonics", x->getIntAttribute("harmonics"));
     }
 private:
     void timerCallback() override { sync(); panel->feedMeters(pedal.mIn.load(), pedal.mGr.load(), pedal.mWet.load(), pedal.mPedal.load(), pedal.mEngaged.load()); }
+    static constexpr const char* altIds[6] = { "i_resp", "i_margin", "i_fade", "i_bright", "i_bloom", "i_bloomtime" };
     static constexpr const char* knobIds[18] = { "trim", "gate", "sustain", "attack", "release", "blend", "output", "schpf", "warmth", "level", "rise", "tail", "layers", "tone", "damper", "drift", "shimmer", "chorus" };
     pb::SustainPedal& pedal; std::unique_ptr<pbsustain::MainComponent> panel;
 };
