@@ -42,13 +42,16 @@ public:
     const char* id() const override { return "sustain"; }
 
     void prepare(double sr, int) override { rack.prepare(sr); applied = 0; applyParams(); }
+    // medidores para o painel (atualizados a cada bloco; leitura pela interface)
+    std::atomic<float> mIn{0.f}, mGr{0.f}, mWet{0.f}; std::atomic<int> mPedal{0}; std::atomic<bool> mEngaged{false};
     void midiCC(int cc, int value) noexcept override { if (cc == 64) cc64.store(std::clamp(value, 0, 127)); }
 
     void process(float* l, float* r, int n) noexcept override {
         if (version() != applied) applyParams();
         rack.setPedalCC(cc64.load());
         rack.setHold(get("hold") >= 0.5f);
-        const bool multi = (int) get("routing") == 2;                    // Multi-Out: esquerda = compressor, direita = sustentado
+        const bool multi = (int) get("routing") == 2;
+        struct Pub { SustainPedal* t; ~Pub() { t->mIn.store(t->rack.inputPeak()); t->mGr.store(t->rack.gainReductionDb()); t->mWet.store(t->rack.wetLevel()); t->mPedal.store(t->rack.pedalValue()); t->mEngaged.store(t->rack.sustainer().isEngaged()); } } pub{ this };                    // Multi-Out: esquerda = compressor, direita = sustentado
         for (int i = 0; i < n; ++i) {
             const float x = 0.5f * (l[i] + r[i]);
             const sustain::RackOut o = rack.process(x);

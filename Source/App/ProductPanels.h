@@ -65,7 +65,7 @@ public:
         upd("routing", x->getIntAttribute("rota")); upd("autogain", x->getBoolAttribute("autoGain") ? 1 : 0); upd("comp", x->getBoolAttribute("compOn") ? 1 : 0); upd("hold", panel->isHoldOn() ? 1 : 0);
     }
 private:
-    void timerCallback() override { sync(); }
+    void timerCallback() override { sync(); panel->feedMeters(pedal.mIn.load(), pedal.mGr.load(), pedal.mWet.load(), pedal.mPedal.load(), pedal.mEngaged.load()); }
     static constexpr const char* knobIds[18] = { "trim", "gate", "sustain", "attack", "release", "blend", "output", "schpf", "warmth", "level", "rise", "tail", "layers", "tone", "damper", "drift", "shimmer", "chorus" };
     pb::SustainPedal& pedal; std::unique_ptr<pbsustain::MainComponent> panel;
 };
