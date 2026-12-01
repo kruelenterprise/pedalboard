@@ -22,3 +22,6 @@
 [submodule "external/chorus"]
 	path = external/chorus
 	url = https://github.com/kruelenterprise/chorus
+[submodule "external/reverb"]
+	path = external/reverb
+	url = https://github.com/kruelenterprise/reverb

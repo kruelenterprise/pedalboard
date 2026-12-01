@@ -61,6 +61,8 @@ public:
     // Processa um bloco estereo no lugar. l e r sempre validos (guitarra mono = l == r).
     virtual void process(float* l, float* r, int n) noexcept = 0;
     virtual void midiCC(int /*cc*/, int /*value*/) noexcept {}
+    // true: o pedal trata o proprio bypass (rampa, dry alinhado, cauda/trails, gravador vivo) -> a Board SEMPRE chama process() e usa a saida dele
+    virtual bool handlesBypass() const noexcept { return false; }
     // Estado interno extra (efeitos externos VST3/AU guardam o preset deles aqui). Vazio = nao ha. Thread da interface.
     virtual std::string saveBlob() const { return {}; }
     virtual void loadBlob(const std::string& /*base64*/) {}

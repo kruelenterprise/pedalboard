@@ -76,6 +76,7 @@ private:
             if (lock.isLocked()) {
                 for (int s = 0; s < kSlots; ++s) {
                     Pedal* ped = slots[(size_t) s].get(); if (!ped) continue;
+                    if (ped->handlesBypass()) { ped->process(l, r, n); mix[(size_t) s] = ped->bypass.load() ? 0.f : 1.f; continue; }   // AETHER: bypass proprio (trails, recorder vivo)
                     const float target = ped->bypass.load(std::memory_order_relaxed) ? 0.f : 1.f; float& m = mix[(size_t) s];
                     if (target == 0.f && m == 0.f) continue;                   // contornado: o sinal passa direto
                     if (target == 1.f && m == 1.f) { ped->process(l, r, n); continue; }

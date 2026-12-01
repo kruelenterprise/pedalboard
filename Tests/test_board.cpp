@@ -9,6 +9,7 @@
 #include "Board/BassPedal.h"
 #include "Board/VocalPedal.h"
 #include "Board/PrismPedal.h"
+#include "Board/AetherPedal.h"
 #include "Board/State.h"
 #include "Presets/ModePresets.h"
 #include <cstdio>
@@ -102,7 +103,7 @@ int main() {
       Board c; c.prepare(FS, 256); juce::XmlElement outro("OUTRA_COISA"); CHECK(!loadState(c, outro));
       auto ruim = juce::parseXML("<PEDALBOARD_STATE entradaDb=\"999\"><PEDAL slot=\"3\" id=\"sustain\" trim=\"nan\" sustain=\"5000\" naoexiste=\"1\"/><PEDAL slot=\"3\" id=\"valoria\"/><PEDAL slot=\"99\" id=\"valoria\"/><PEDAL slot=\"1\" id=\"fantasma\"/></PEDALBOARD_STATE>");
       CHECK(loadState(c, *ruim)); CHECK(c.inGainDb.load() == 24.f); CHECK(c.count() == 1 && c.pedal(3)); CHECK(c.pedal(3)->get("trim") == 0.f); CHECK(c.pedal(3)->get("sustain") == 100.f);
-      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 8 && findEffect("prism") && findEffect("vocal") && findEffect("bass") && findEffect("valve") && findEffect("gate") && findEffect("equalizer")); }
+      CHECK(findEffect("sustain") && findEffect("valoria") && !findEffect("nada")); CHECK(effects().size() == 9 && findEffect("aether") && findEffect("prism") && findEffect("vocal") && findEffect("bass") && findEffect("valve") && findEffect("gate") && findEffect("equalizer")); }
     // 12) Trocar pedais com o audio rodando (outra thread): sem travar, sem estragar o sinal
     { Board b; b.prepare(FS, 256); b.insert(0, std::make_unique<SustainPedal>()); std::atomic<bool> stop{false}; std::atomic<long> blocks{0}; bool ok = true;
       std::thread audio([&] { std::vector<float> l(128), r(128); long n = 0; while (!stop) { for (int i = 0; i < 128; ++i) l[(size_t) i] = r[(size_t) i] = 0.3f * std::sin(0.05f * (float) (n * 128 + i)); b.process(l.data(), r.data(), 128); for (int i = 0; i < 128; ++i) ok = ok && std::isfinite(l[(size_t) i]) && std::fabs(l[(size_t) i]) <= 1.f; ++n; ++blocks; } });
@@ -214,6 +215,21 @@ int main() {
       std::printf("PRISM na cadeia: take DRY de 300 Hz tocado com ruido na entrada: fracao da energia em 300 Hz = %.3f (1.0 = so o take)\n", frac); CHECK(frac > 0.9); ch.stop();
       const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); CHECK(c.pedal(0) && c.pedal(0)->get("mode") == 2.f && c.pedal(0)->get("v5_pan") == -45.f && c.pedal(0)->get("mix") == 100.f);
       auto* c0 = static_cast<PrismPedal*>(c.pedal(0)); CHECK(c0 && c0->instance() == ppd.instance()); auto o = std::make_unique<PrismPedal>(); CHECK(o->instance() != ppd.instance()); std::filesystem::remove_all(base, ec); }
+    // 24) AETHER na cadeia: parametros (tabela unica), reverb estereo, bypass PROPRIO (trails), gravador vivo contornado, estado (snapshot B, IR, instancia)
+    { const std::string base = (std::filesystem::temp_directory_path() / "pb_aether_test").string(); std::error_code ec; std::filesystem::remove_all(base, ec);
+      auto b = std::make_unique<Board>(); b->prepare(FS, 256); auto ap = std::make_unique<AetherPedal>(); ap->setStorageBase(base); b->insert(0, std::move(ap)); auto& v = *b->pedal(0); auto& apd = static_cast<AetherPedal&>(v);
+      std::printf("AETHER: %d parametros\n", v.numParams()); CHECK(v.numParams() == aether::kNumParams && std::string(v.id()) == "aether" && v.handlesBypass()); CHECK(v.get("mix") == 25.f && v.get("a_mode") == 4.f && v.get("b_mode") == 10.f && v.get("os") == 1.f);
+      v.set("mix", 100.f); v.set("a_early", 0.f); v.set("a_decay", 2.0f); v.set("b_on", 0.f); v.set("trails", 1.f); std::this_thread::sleep_for(std::chrono::milliseconds(300)); apd.channel().eng.waitIdle();
+      auto blk2 = [&](const std::vector<float>& in, std::vector<float>& oL, std::vector<float>& oR) { for (size_t at = 0; at + 256 <= in.size(); at += 256) { std::vector<float> l(in.begin() + (long) at, in.begin() + (long) at + 256), r = l; b->process(l.data(), r.data(), 256); oL.insert(oL.end(), l.begin(), l.end()); oR.insert(oR.end(), r.begin(), r.end()); if ((at / 256) % 8 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1)); } };
+      std::vector<float> z((size_t) (1.0 * FS), 0.f), imp((size_t) (1.0 * FS), 0.f); imp[10] = 1.f; std::vector<float> oL, oR; blk2(z, oL, oR); oL.clear(); oR.clear(); blk2(imp, oL, oR); double e = 0, d = 0; for (size_t i = 8000; i < oL.size(); ++i) { e += std::fabs(oL[i]); d += std::fabs(oL[i] - oR[i]); } std::printf("AETHER na cadeia: cauda do impulso (soma |L| apos 0,17 s) %.3f ; diferenca L-R %.3f\n", e, d); CHECK(e > 0.5 && d > 0.05);
+      // trails: sinal -> bypass -> a cauda continua; sem trails some
+      for (int tr = 1; tr >= 0; --tr) { v.set("trails", (float) tr); v.set("a_decay", 3.f); std::this_thread::sleep_for(std::chrono::milliseconds(120)); v.bypass = false; auto nz = std::vector<float>((size_t) (1.5 * FS), 0.f); std::mt19937 g(3); std::normal_distribution<float> nd(0.f, 0.3f); for (auto& x : nz) x = nd(g); std::vector<float> a1, a2; blk2(nz, a1, a2); v.bypass = true; std::vector<float> t1, t2; blk2(std::vector<float>((size_t) (2.0 * FS), 0.f), t1, t2); const double tail = rms(t1, 0.5, 1.5); std::printf("AETHER bypass trails=%d: cauda RMS (0,5-1,5 s apos o bypass) %.2e  [max |saida| com sinal %.3f, 0-0,3 s apos o bypass %.3f]\n", tr, tail, (double) *std::max_element(a1.begin(), a1.end()), rms(t1, 0.0, 0.3)); if (tr) CHECK(tail > 1e-3); else CHECK(tail < 1e-4); }
+      v.bypass = false; v.set("trails", 1.f);
+      // gravador vivo com o pedal contornado: REC DRY avanca mesmo em bypass
+      { auto& ch = apd.channel(); ch.recSrc = (int) aether::RecSource::Dry; v.bypass = true; CHECK(ch.record()); std::vector<float> nz((size_t) (1.0 * FS), 0.1f), o1, o2; blk2(nz, o1, o2); ch.stopRecording(); for (int i = 0; i < 200 && !ch.dry.hasTake(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5)); std::printf("AETHER gravador em bypass: take DRY com %llu frames (esperado ~%zu)\n", (unsigned long long) ch.dry.current().frames, nz.size()); CHECK(ch.dry.hasTake() && ch.dry.current().frames + 600 >= nz.size()); v.bypass = false; }
+      // estado: parametros, snapshot B, IR e id da instancia
+      v.set("a_mode", 5.f); v.set("a_decay", 7.5f); aether::Params bb; bb.set(aether::mix, 77.f); bb.set(aether::a_mode, 13.f); apd.setMorph(bb); apd.setIrPath(0, "/tmp/a|b%c.wav"); const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); auto* c0 = static_cast<AetherPedal*>(c.pedal(0)); CHECK(c0 && c0->get("a_mode") == 5.f && std::fabs(c0->get("a_decay") - 7.5f) < 1e-4f && c0->instance() == apd.instance()); const auto cb = c0->morph(); CHECK(std::fabs(cb[aether::mix] - 77.f) < 1e-3f && cb[aether::a_mode] == 13.f && c0->irPath(0) == "/tmp/a|b%c.wav");
+      auto o = std::make_unique<AetherPedal>(); CHECK(o->instance() != apd.instance()); std::filesystem::remove_all(base, ec); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }

@@ -8,6 +8,7 @@
 #include "BassPedal.h"
 #include "VocalPedal.h"
 #include "PrismPedal.h"
+#include "AetherPedal.h"
 #include <functional>
 #include <string>
 #include <algorithm>
@@ -45,6 +46,7 @@ private:
         items.push_back({ "valve", "VALVE ARCHITECT", "ADVANCED GUITAR TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new ValvePedal()); }, false });
         items.push_back({ "bass", "VALVE ARCHITECT BASS", "ADVANCED BASS TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new BassPedal()); }, false });
         items.push_back({ "prism", "PRISM", "MULTIDIMENSIONAL VALVE CHORUS", Category::Modulation, [] { return std::unique_ptr<Pedal>(new PrismPedal()); }, false });
+        items.push_back({ "aether", "AETHER", "HYBRID MULTIDIMENSIONAL VALVE REVERB", Category::Reverb, [] { return std::unique_ptr<Pedal>(new AetherPedal()); }, false });
         items.push_back({ "vocal", "VALVE ARCHITECT VOCAL", "ADVANCED VOCAL TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new VocalPedal()); }, false });
     }
     std::vector<EffectInfo> items;

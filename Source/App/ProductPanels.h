@@ -11,6 +11,7 @@
 #include "Board/BassPedal.h"
 #include "Board/VocalPedal.h"
 #include "Board/PrismPedal.h"
+#include "Board/AetherPedal.h"
 #include "EQ/EqEngine.h"          // MORPH EQ: nucleo, estado e pecas de interface entram antes, fora de namespace
 #include "EQ/Fft.h"
 #include "EqApp/EqUi.h"
@@ -24,6 +25,10 @@
 #include "VocalApp/VocalState.h"
 #include "Prism/PrismChannel.h"          // PRISM: motor, gravador e estado entram antes, fora de namespace
 #include "PrismApp/PrismState.h"
+#include "Aether/AetherChannel.h"          // AETHER: motor, gravador, estado e pecas de interface entram antes, fora de namespace
+#include "Aether/AetherCapture.h"
+#include "AetherApp/AetherState.h"
+#include "AetherApp/UiBase.h"
 #include "Gate/GateEngine.h"       // PRECISION GATE: nucleo e pecas de interface entram antes, fora de namespace
 #include "GateApp/GateUi.h"
 #include "Sustain/MidiMap.h"        // tudo que as janelas dos produtos incluem tem de entrar ANTES, fora de namespace
@@ -61,6 +66,9 @@ namespace pbvocal {
 }
 namespace pbprism {
 #include "PrismApp/MainComponent.h"
+}
+namespace pbaether {
+#include "AetherApp/MainComponent.h"
 }
 
 namespace pbpanel {
@@ -137,6 +145,22 @@ public:
 private:
     void timerCallback() override { sync(); panel->feedMeters(pedal.mCpu.load(), pedal.latencySamples(), pedal.sampleRate()); }
     pb::PrismPedal& pedal; std::unique_ptr<pbprism::MainComponent> panel; bool changed = false;
+};
+
+// Painel do AETHER (reverb hibrido). Mesma janela do produto, embutida; o motor e o GRAVADOR sao do pedal (fechar o editor nao para uma gravacao).
+class AetherHost : public juce::Component, private juce::Timer {
+public:
+    AetherHost(pb::AetherPedal& p, std::function<bool()> bypassed, std::function<void()> toggleBypass) : pedal(p) {
+        panel = std::make_unique<pbaether::MainComponent>(true, &pedal.channel()); panel->setEmbedded(true); panel->setTakesPath(juce::String(pedal.storageDir())); panel->onBypassToggle = std::move(toggleBypass); panel->isBypassed = std::move(bypassed);
+        const auto b = pedal.morph(); panel->setIrPaths(juce::String(pedal.irPath(0)), juce::String(pedal.irPath(1))); panel->setParams(pedal.toParams(), &b); panel->onParamsChanged = [this](const aether::Params&, const aether::Params&) { changed = true; }; panel->onIrChanged = [this](const juce::String& a, const juce::String& b2) { pedal.setIrPath(0, a.toStdString()); pedal.setIrPath(1, b2.toStdString()); };
+        addAndMakeVisible(*panel); startTimerHz(20);
+    }
+    ~AetherHost() override { stopTimer(); sync(); }
+    void resized() override { panel->setBounds(getLocalBounds()); }
+    void sync() { if (changed) { changed = false; pedal.fromParams(panel->params()); pedal.setMorph(panel->paramsB()); } }
+private:
+    void timerCallback() override { sync(); }
+    pb::AetherPedal& pedal; std::unique_ptr<pbaether::MainComponent> panel; bool changed = false;
 };
 
 // Painel do VALVE ARCHITECT BASS. Mesma janela do produto, embutida; os parametros viram parametros do pedal.
