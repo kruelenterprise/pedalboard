@@ -159,13 +159,31 @@ public:
         g.fillAll(pbui::ink); g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f);
         g.drawImage(page == 0 ? skinBoard : skinLib, skinBounds);
         juce::Graphics::ScopedSaveState st(g); g.addTransform(skinTransform());
-        paintLeftList(g); paintHelpButton(g);
+        paintNav(g); paintLeftList(g); paintHelpButton(g);
         for (int i : { 2, 3 }) { g.setColour(juce::Colours::black.withAlpha(0.55f)); g.fillRoundedRectangle(pbui::kNav[i], 14.f); }   // PRESETS e SETLISTS: ainda nao existem
         if (page == 0) paintBoardPage(g); else paintLibraryPage(g);
         if (statusUntil > juce::Time::getMillisecondCounter()) {   // aviso discreto: etiqueta escura com borda (some sozinha)
             const float w = std::min(1200.f, 46.f + 11.f * (float) status.length()); const bool top = page == 0; const float cx = top ? 960.f : 1000.f, y = top ? 138.f : 800.f, x = cx - w * 0.5f;
             g.setColour(juce::Colour(0xf0121416)); g.fillRoundedRectangle(x, y, w, 36.f, 8.f); g.setColour(pbui::orange.withAlpha(.85f)); g.drawRoundedRectangle(x + .5f, y + .5f, w - 1.f, 35.f, 8.f, 1.6f);
             g.setColour(juce::Colour(0xfff3ece0)); g.setFont(juce::FontOptions(19.f, juce::Font::bold)); g.drawText(status, juce::Rectangle<float>(x, y, w, 36.f), juce::Justification::centred); }
+    }
+    // Botoes da barra superior redesenhados em vetor (a arte original os traz borrados): contorno nitido, laranja solido no ativo.
+    void paintNav(juce::Graphics& g) {
+        static const char* names[5] = { "PEDALBOARD", "EFFECTS LIBRARY", "PRESETS", "SETLISTS", "SETUP" };
+        for (int i = 0; i < 5; ++i) {
+            const auto r = pbui::kNav[i]; const bool act = (i == 0 && page == 0) || (i == 1 && page == 1), dis = i == 2 || i == 3;
+            g.setColour(juce::Colour(0xff0b0c0d)); g.fillRect(r.expanded(12.f, 9.f));
+            g.setColour(act ? juce::Colour(0xff1c1308) : juce::Colour(0xff0f1112)); g.fillRoundedRectangle(r, 14.f);
+            g.setColour(act ? pbui::orange : juce::Colour(0xff3c4044)); g.drawRoundedRectangle(r.reduced(1.2f), 14.f, act ? 2.8f : 1.6f);
+            const auto col = act ? pbui::orange : (dis ? pbui::dim : pbui::text); g.setColour(col); const float cx = r.getX() + 42.f, cy = r.getCentreY(); const float t = 2.4f;
+            switch (i) {
+                case 0: for (int k = 0; k < 3; ++k) g.drawRoundedRectangle(cx - 25.f + (float) k * 17.f, cy - 10.f, 14.f, 20.f, 3.f, t - .6f); break;
+                case 1: for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) g.drawRoundedRectangle(cx - 16.f + (float) a * 18.f, cy - 16.f + (float) b * 18.f, 14.f, 14.f, 3.f, t - .4f); break;
+                case 2: { juce::Path f; f.startNewSubPath(cx - 20.f, cy - 12.f); f.lineTo(cx - 6.f, cy - 12.f); f.lineTo(cx, cy - 6.f); f.lineTo(cx + 20.f, cy - 6.f); f.lineTo(cx + 20.f, cy + 14.f); f.lineTo(cx - 20.f, cy + 14.f); f.closeSubPath(); g.strokePath(f, juce::PathStrokeType(t, juce::PathStrokeType::curved)); break; }
+                case 3: for (int k = 0; k < 3; ++k) { g.fillEllipse(cx - 20.f, cy - 14.f + (float) k * 14.f - 2.f, 4.f, 4.f); g.drawLine(cx - 10.f, cy - 14.f + (float) k * 14.f, cx + 20.f, cy - 14.f + (float) k * 14.f, t - .6f); } break;
+                default: { g.drawEllipse(cx - 9.f, cy - 9.f, 18.f, 18.f, t); g.drawEllipse(cx - 3.5f, cy - 3.5f, 7.f, 7.f, t - .6f); for (int k = 0; k < 8; ++k) { const float a = (float) k * juce::MathConstants<float>::pi / 4.f; g.drawLine(cx + std::cos(a) * 11.f, cy + std::sin(a) * 11.f, cx + std::cos(a) * 17.f, cy + std::sin(a) * 17.f, 4.f); } } }
+            g.setColour(col); g.setFont(juce::FontOptions(21.f).withKerningFactor(0.04f)); g.drawFittedText(names[i], juce::Rectangle<float>(r.getX() + 76.f, r.getY(), r.getWidth() - 84.f, r.getHeight()).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+        }
     }
     void paintOverChildren(juce::Graphics& g) override {
         if (dragSlot >= 0 && dragging && board.pedal(dragSlot)) {   // pedal sendo arrastado
@@ -324,17 +342,16 @@ private:
         const juce::Colour rowBg = juce::Colour(0xff0d0f11);
         for (int i = 0; i < 13; ++i) {   // contagens reais no lugar das da arte original
             const float y = pbui::kRowY[i]; const int cat = i - 1; const bool sel = cat == category;
-            if (i == 0 && !sel) {   // linha ALL EFFECTS sem destaque: redesenha (a arte original a traz destacada)
+            if (i == 0) {   // linha ALL EFFECTS sempre redesenhada no mesmo estilo das demais (a arte original a traz com brilho translucido)
                 g.setColour(rowBg); g.fillRect(pbui::R(34, y - 27, 284, 54)); drawGridIcon(g, 70.f, y);
-                g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.05f)); g.drawText("ALL EFFECTS", 113, (int) y - 14, 160, 28, juce::Justification::centredLeft);
+                g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.05f)); g.drawText("ALL EFFECTS", 113, (int) y - 14, 160, 28, juce::Justification::centredLeft);
                 g.drawText("(" + juce::String(countIn(-1)) + ")", 240, (int) y - 14, 58, 28, juce::Justification::centredRight);
             } else {
                 if (i == 0) { g.setColour(juce::Colour(0xff1c1005)); g.fillRect(pbui::R(232, y - 17, 72, 34)); } else cover(g, { 252, y - 15, 56, 30 });
                 g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(20.f));
                 g.drawText(i == 0 ? "(" + juce::String(countIn(-1)) + ")" : "(" + juce::String(countIn(cat)) + ")", 240, (int) y - 14, 58, 28, juce::Justification::centredRight);
             }
-            if (sel && i > 0) { for (int k = 0; k < 4; ++k) { g.setColour(pbui::orange.withAlpha(0.16f - 0.03f * (float) k)); g.drawRoundedRectangle(pbui::R(40, y - 24, 272, 48).expanded((float) k * 1.5f), 10.f, 3.f); }
-                g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(40, y - 24, 272, 48), 10.f, 2.f); }
+            if (sel) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(40, y - 24, 272, 48), 10.f, 2.f); }   // contorno laranja solido, igual para todas as categorias
         }
     }
     static void drawGridIcon(juce::Graphics& g, float cx, float cy) { g.setColour(pbui::text); for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) g.drawRoundedRectangle(cx - 14 + (float) a * 16, cy - 14 + (float) b * 16, 12, 12, 2.f, 2.f); }
@@ -403,12 +420,11 @@ private:
         // snapshots: vazio = apagado; gravado = laranja aceso; o que esta em uso = laranja cheio
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(15.f)); g.drawText("vazio: clique GRAVA   -   apagado: clique LIGA (chama)   -   aceso: salva sozinho o que voce mexer; clique DESLIGA   -   Ctrl/botao direito: regravar", 700, 770, 900, 22, juce::Justification::centredLeft);
         for (int i = 0; i < 6; ++i) {
-            const auto r = pbui::kSnapRect[i]; g.setColour(juce::Colour(0xff0a0c0d)); g.fillRoundedRectangle(r.expanded(5.f), 16.f); g.setColour(juce::Colour(0xff0e1012)); g.fillRoundedRectangle(r.reduced(1.f), 12.f);
+            const auto r = pbui::kSnapRect[i]; g.setColour(juce::Colour(0xff0a0c0d)); g.fillRoundedRectangle(r.expanded(10.f), 18.f); g.setColour(juce::Colour(0xff0e1012)); g.fillRoundedRectangle(r.reduced(1.f), 12.f);
             const bool cur = i == currentSnap, has = snaps[(size_t) i].isNotEmpty();
-            if (cur) { g.setColour(pbui::orange.withAlpha(0.55f)); g.fillRoundedRectangle(r.reduced(2.f), 12.f);
-                for (int k = 4; k >= 1; --k) { g.setColour(pbui::orange.withAlpha(0.12f * (float) (5 - k))); g.drawRoundedRectangle(r.reduced(1.5f).expanded((float) k * 1.6f), 12.f + (float) k, 3.f); } }
-            g.setColour(cur ? pbui::orange : (has ? pbui::orange.withAlpha(0.42f) : juce::Colour(0xff4a4d50))); g.drawRoundedRectangle(r.reduced(1.5f), 12.f, cur ? 3.5f : (has ? 1.8f : 1.4f));
-            g.setColour(has ? (cur ? juce::Colours::white : pbui::orange.withAlpha(0.7f)) : pbui::dim); g.setFont(juce::FontOptions(34.f)); g.drawText(juce::String(i + 1), r, juce::Justification::centred);
+            if (cur) { g.setColour(pbui::orange); g.fillRoundedRectangle(r.reduced(2.f), 12.f); }
+            g.setColour(cur ? pbui::orange : (has ? pbui::orange : juce::Colour(0xff4a4d50))); g.drawRoundedRectangle(r.reduced(1.5f), 12.f, cur ? 3.f : (has ? 2.2f : 1.5f));
+            g.setColour(has ? (cur ? juce::Colour(0xff0b0c0d) : pbui::orange) : pbui::dim); g.setFont(juce::FontOptions(34.f, juce::Font::bold)); g.drawText(juce::String(i + 1), r, juce::Justification::centred);
         }
         // estado do audio, CPU e botao de saida
         g.setColour(juce::Colour(0xff0f0f10)); g.fillRect(pbui::R(1364, 812, 156, 62));
