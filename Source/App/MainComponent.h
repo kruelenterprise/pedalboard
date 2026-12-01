@@ -303,7 +303,7 @@ private:
         nSlotsUi = visibleSlots() + 1; flash("PEDAL ADICIONADO: " + juce::String(nSlotsUi) + " SLOTS. Clique no slot vazio para escolher o efeito.", 3500); repaint();
     }
     // Geometria REAL de cada cartao (medida nos pixels da arte, em px do slot de 150 x 232): o pedal de pe e o LED nem sempre ficam em (75,204)/(75,179).
-    static float cardSwitchY(const std::string& id) { if (id == "valve") return 187.4f; if (id == "bass") return 183.7f; if (id == "vocal") return 182.9f; return kSwitchY; }
+    static float cardSwitchY(const std::string& id) { if (id == "valve") return 187.4f; if (id == "bass") return 183.7f; if (id == "vocal") return 182.9f; if (id == "prism") return 184.9f; return kSwitchY; }
     juce::Rectangle<float> switchZone(int slot) const { const auto r = slotRect(slot); const float k = slotScale(); const auto* pd = board.pedal(slot); const float sy = pd ? cardSwitchY(pd->id()) : kSwitchY; return { r.getCentreX() - 30.f * k, r.getY() + sy * k - 30.f * k, 60.f * k, 60.f * k }; }   // circulo do pedal de pe
     pbui::R closeCross(int slot) const { const auto r = slotRect(slot); const float k = slotScale(); return { r.getRight() - 38.f * k, r.getY() + 5.f * k, 24.f * k, 24.f * k }; }
     static constexpr float kSwitchY = 204.f, kLedY = 179.f;   // dentro do cartao de 150 x 232: centro do pedal de pe e do LED (ver docs/ICONES.md)
@@ -312,7 +312,7 @@ private:
     void loadIcons() {
         icons.clear(); builtinArt.clear();
         auto def = [this](const char* id, const void* d, int n) { auto im = juce::ImageCache::getFromMemory(d, n); if (im.isValid()) { icons[id] = im; builtinArt.insert(id); } };   // arte oficial embutida (substituivel por icons/<id>.png)
-        def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize); def("valve", BinaryData::Card_valve_png, BinaryData::Card_valve_pngSize); def("bass", BinaryData::Card_bass_png, BinaryData::Card_bass_pngSize); def("vocal", BinaryData::Card_vocal_png, BinaryData::Card_vocal_pngSize);
+        def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize); def("valve", BinaryData::Card_valve_png, BinaryData::Card_valve_pngSize); def("bass", BinaryData::Card_bass_png, BinaryData::Card_bass_pngSize); def("vocal", BinaryData::Card_vocal_png, BinaryData::Card_vocal_pngSize); def("prism", BinaryData::Card_prism_png, BinaryData::Card_prism_pngSize);
         const auto dir = dataFile("x").getParentDirectory().getChildFile("icons"); dir.createDirectory();
         for (auto& e : pb::effects()) { const auto f = dir.getChildFile(iconName(e.id)); if (f.existsAsFile()) { auto im = juce::ImageFileFormat::loadFrom(f); if (im.isValid()) { icons[e.id] = im; builtinArt.erase(e.id); } } }
     }
@@ -461,7 +461,7 @@ private:
         if (auto it = icons.find(e.id); it != icons.end()) {   // arte do usuario: so o LED e desenhado por cima (o pedal de pe ja esta na arte)
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f); g.drawImage(it->second, r);
             if (!lit) { g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r, 14.f); }
-            const float k = r.getHeight() / 232.f, ly = r.getY() + (builtinArt.count(e.id) ? (e.id == "equalizer" ? 154.f : (e.id == "valve" ? 143.2f : (e.id == "bass" ? 155.4f : (e.id == "vocal" ? 156.2f : 163.5f)))) : kLedY) * k;
+            const float k = r.getHeight() / 232.f, ly = r.getY() + (builtinArt.count(e.id) ? (e.id == "equalizer" ? 154.f : (e.id == "valve" ? 143.2f : (e.id == "bass" ? 155.4f : (e.id == "vocal" ? 156.2f : (e.id == "prism" ? 155.3f : 163.5f))))) : kLedY) * k;
             g.setColour(lit ? juce::Colour(0xffff4a2a) : juce::Colour(0xff3a1c18)); g.fillEllipse(r.getCentreX() - 7.f * k, ly - 7.f * k, 14.f * k, 14.f * k);
             if (lit) { g.setColour(juce::Colour(0xffff4a2a).withAlpha(0.3f)); g.fillEllipse(r.getCentreX() - 13.f * k, ly - 13.f * k, 26.f * k, 26.f * k); }
             if (library) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(14.f).withKerningFactor(0.1f)); g.drawText("+ ADICIONAR", r.withTrimmedTop(r.getHeight() - 8).translated(0, 14), juce::Justification::centred); }
@@ -546,6 +546,9 @@ private:
         auto closer = [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); };
         if (auto* vp = dynamic_cast<pb::ValoriaPedal*>(p)) {          // interface propria do VALORIA
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ValoriaHost>(*vp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1152.0 / 872.0, closer);
+            editorBounds = { 24, 118, 1624, 812 };
+        } else if (auto* prp = dynamic_cast<pb::PrismPedal*>(p)) {     // interface propria do PRISM
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::PrismHost>(*prp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1672.0 / 955.0, closer);
             editorBounds = { 24, 118, 1624, 812 };
         } else if (auto* vcp = dynamic_cast<pb::VocalPedal*>(p)) {     // interface propria do VALVE ARCHITECT VOCAL
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::VocalHost>(*vcp, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }), 1672.0 / (84.0 + 855.0 * 1672.0 / 1839.0), closer);

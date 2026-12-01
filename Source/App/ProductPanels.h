@@ -10,6 +10,7 @@
 #include "Board/ValvePedal.h"
 #include "Board/BassPedal.h"
 #include "Board/VocalPedal.h"
+#include "Board/PrismPedal.h"
 #include "EQ/EqEngine.h"          // MORPH EQ: nucleo, estado e pecas de interface entram antes, fora de namespace
 #include "EQ/Fft.h"
 #include "EqApp/EqUi.h"
@@ -21,6 +22,8 @@
 #include "BassApp/BassState.h"
 #include "Vocal/Channel.h"           // VALVE ARCHITECT VOCAL: motor, gravador e estado entram antes, fora de namespace
 #include "VocalApp/VocalState.h"
+#include "Prism/PrismChannel.h"          // PRISM: motor, gravador e estado entram antes, fora de namespace
+#include "PrismApp/PrismState.h"
 #include "Gate/GateEngine.h"       // PRECISION GATE: nucleo e pecas de interface entram antes, fora de namespace
 #include "GateApp/GateUi.h"
 #include "Sustain/MidiMap.h"        // tudo que as janelas dos produtos incluem tem de entrar ANTES, fora de namespace
@@ -55,6 +58,9 @@ namespace pbbass {
 }
 namespace pbvocal {
 #include "VocalApp/MainComponent.h"
+}
+namespace pbprism {
+#include "PrismApp/MainComponent.h"
 }
 
 namespace pbpanel {
@@ -115,6 +121,22 @@ public:
 private:
     void timerCallback() override { sync(); static float post[2048]; const int n = pedal.drain(post, 2048); panel->feedMeters(pedal.mIn.load(), pedal.mOut.load(), pedal.mCpu.load(), pedal.latencySamples(), pedal.sampleRate(), post, n); }
     pb::VocalPedal& pedal; std::unique_ptr<pbvocal::MainComponent> panel; bool changed = false;
+};
+
+// Painel do PRISM (chorus multidimensional). Mesma janela do produto, embutida; o motor e o GRAVADOR sao do pedal (fechar o editor nao para uma gravacao).
+class PrismHost : public juce::Component, private juce::Timer {
+public:
+    PrismHost(pb::PrismPedal& p, std::function<bool()> bypassed, std::function<void()> toggleBypass) : pedal(p) {
+        panel = std::make_unique<pbprism::MainComponent>(true, &pedal.channel()); panel->setEmbedded(true); panel->setTakesPath(juce::String(pedal.storageDir())); panel->onBypassToggle = std::move(toggleBypass); panel->isBypassed = std::move(bypassed);
+        panel->setParams(pedal.toParams()); panel->onParamsChanged = [this](const prism::PrismParams&) { changed = true; };
+        addAndMakeVisible(*panel); startTimerHz(20);
+    }
+    ~PrismHost() override { stopTimer(); sync(); }
+    void resized() override { panel->setBounds(getLocalBounds()); }
+    void sync() { if (changed) { changed = false; pedal.fromParams(panel->params()); } }
+private:
+    void timerCallback() override { sync(); panel->feedMeters(pedal.mCpu.load(), pedal.latencySamples(), pedal.sampleRate()); }
+    pb::PrismPedal& pedal; std::unique_ptr<pbprism::MainComponent> panel; bool changed = false;
 };
 
 // Painel do VALVE ARCHITECT BASS. Mesma janela do produto, embutida; os parametros viram parametros do pedal.

@@ -19,3 +19,6 @@
 [submodule "external/vocalpreamp"]
 	path = external/vocalpreamp
 	url = https://github.com/kruelenterprise/vocalpreamp
+[submodule "external/chorus"]
+	path = external/chorus
+	url = https://github.com/kruelenterprise/chorus

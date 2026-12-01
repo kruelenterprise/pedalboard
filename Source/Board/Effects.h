@@ -7,6 +7,7 @@
 #include "ValvePedal.h"
 #include "BassPedal.h"
 #include "VocalPedal.h"
+#include "PrismPedal.h"
 #include <functional>
 #include <string>
 #include <algorithm>
@@ -43,6 +44,7 @@ private:
         items.push_back({ "gate", "PRECISION GATE", "NOISE GATE & SUPPRESSOR", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new GatePedal()); }, false });
         items.push_back({ "valve", "VALVE ARCHITECT", "ADVANCED GUITAR TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new ValvePedal()); }, false });
         items.push_back({ "bass", "VALVE ARCHITECT BASS", "ADVANCED BASS TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new BassPedal()); }, false });
+        items.push_back({ "prism", "PRISM", "MULTIDIMENSIONAL VALVE CHORUS", Category::Modulation, [] { return std::unique_ptr<Pedal>(new PrismPedal()); }, false });
         items.push_back({ "vocal", "VALVE ARCHITECT VOCAL", "ADVANCED VOCAL TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new VocalPedal()); }, false });
     }
     std::vector<EffectInfo> items;
