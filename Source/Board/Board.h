@@ -4,6 +4,8 @@
 // (a alocacao e o prepare() acontecem ANTES, fora do lock); a thread de audio usa try-lock e, no raro bloco em que a interface
 // esta trocando, deixa o sinal passar sem processar (um bloco). Nada de alocacao nem espera no caminho de audio.
 #include "Pedal.h"
+#include "Guard.h"
+#include "Prism/PrismRecorder.h"
 #include <array>
 #include <juce_core/juce_core.h>
 
@@ -44,7 +46,8 @@ public:
     void clear() { for (int i = 0; i < kSlots; ++i) { auto p = remove(i); (void) p; } }
 
     void prepare(double sr, int maxBlock) {
-        sampleRate = sr; maxBlk = std::max(16, maxBlock);
+        sampleRate = sr; maxBlk = std::max(16, maxBlock); guard.prepare(sr);
+        if (recDir.isNotEmpty() && sr != recSr) { recReady.store(false); const bool a = recDry.prepare(sr, (recDir + "/dry").toStdString()), b = recWet.prepare(sr, (recDir + "/wet").toStdString()); recDry.setCrossfadeMs(5.0); recWet.setCrossfadeMs(5.0); recSr = sr; recReady.store(a && b); }
         scrL.assign((size_t) maxBlk, 0.f); scrR.assign((size_t) maxBlk, 0.f);
         const juce::SpinLock::ScopedLockType lock(lk);                    // so no inicio/troca de dispositivo, com o audio parado
         for (int i = 0; i < kSlots; ++i) if (slots[(size_t) i]) { slots[(size_t) i]->prepare(sr, maxBlk); mix[(size_t) i] = slots[(size_t) i]->bypass.load() ? 0.f : 1.f; }
@@ -60,6 +63,30 @@ public:
     std::atomic<float> inGainDb{0.f}, outGainDb{0.f};                     // -24..+24 dB
     std::atomic<float> inPeak{0.f}, outPeak{0.f};                         // pico do ultimo bloco (medidores)
 
+    // ---- protecao contra microfonia
+    FeedbackGuard guard;
+
+    // ---- gravador da cadeia (DRY = entrada ja com o ganho de entrada; WET = saida final). REC grava os dois; PLAY toca o DRY
+    // pela cadeia (reamp: ouve o timbre com o take) ou o WET como foi gravado. Nada de arquivo no callback de audio.
+    enum class PlayMode { DryThroughChain = 0, WetAsRecorded };
+    std::atomic<int> playMode{(int) PlayMode::DryThroughChain};
+    prismrec::Recorder recDry, recWet;
+    bool prepareRecorder(const juce::String& dir) {
+        recDir = dir; recSr = 0.0; juce::File(dir).createDirectory();
+        recReady.store(false); const bool a = recDry.prepare(sampleRate, (dir + "/dry").toStdString()), b = recWet.prepare(sampleRate, (dir + "/wet").toStdString());
+        recDry.setCrossfadeMs(5.0); recWet.setCrossfadeMs(5.0); recSr = sampleRate; recReady.store(a && b); return a && b;
+    }
+    bool recorderReady() const noexcept { return recReady.load(); }
+    bool recording() const { return recDry.getState() == prismrec::State::Rec || recWet.getState() == prismrec::State::Rec; }
+    bool recStart() { if (!recReady.load()) return false; stopPlay(); const bool a = recDry.record(2), b = recWet.record(2); return a && b; }
+    void recStop() { recDry.stopRecording(); recWet.stopRecording(); }
+    prismrec::Recorder& active() noexcept { return playMode.load() == (int) PlayMode::WetAsRecorded ? recWet : recDry; }
+    bool play() { if (recording() || !recReady.load()) return false; auto& a = active(); auto& o = (&a == &recDry) ? recWet : recDry; o.stop(); return a.play(); }
+    void pausePlay() { recDry.pause(); recWet.pause(); }
+    void stopPlay() { recDry.stop(); recWet.stop(); }
+    void stopAll() { if (recording()) recStop(); else stopPlay(); }
+    double recSeconds() { return recording() ? (double) recDry.recordedFrames() / std::max(1.0, sampleRate) : (double) active().positionFrames() / std::max(1.0, sampleRate); }
+
     void process(float* l, float* r, int n) noexcept {
         while (n > 0) { const int k = std::min(n, maxBlk); processBlock(l, r, k); l += k; r += k; n -= k; }
     }
@@ -71,6 +98,9 @@ private:
         float pi = 0.f;
         for (int i = 0; i < n; ++i) { l[i] = fin(l[i]) * gi; r[i] = fin(r[i]) * gi; pi = std::max(pi, std::max(std::fabs(l[i]), std::fabs(r[i]))); }
         inPeak.store(pi, std::memory_order_relaxed);
+        guard.analyse(l, n);                                                // microfonia: olha a entrada ao vivo
+        const bool rdy = recReady.load(std::memory_order_relaxed);
+        if (rdy) recDry.process(l, r, n);                                   // grava a entrada; se um take DRY toca, ele a substitui
         {
             const juce::SpinLock::ScopedTryLockType lock(lk);
             if (lock.isLocked()) {
@@ -91,6 +121,8 @@ private:
         float po = 0.f;
         for (int i = 0; i < n; ++i) { l[i] = std::clamp(fin(l[i]) * go, -1.f, 1.f); r[i] = std::clamp(fin(r[i]) * go, -1.f, 1.f); po = std::max(po, std::max(std::fabs(l[i]), std::fabs(r[i]))); }
         outPeak.store(po, std::memory_order_relaxed);
+        if (rdy) recWet.process(l, r, n);                                   // grava a saida; se um take WET toca, ele a substitui
+        guard.apply(l, r, n);                                               // microfonia detectada: saida silenciada
     }
     static float fin(float x) noexcept { return std::isfinite(x) ? x : 0.f; }
     static float dbToLin(float db) noexcept { return std::isfinite(db) ? std::pow(10.f, std::clamp(db, -24.f, 24.f) / 20.f) : 1.f; }
@@ -99,7 +131,7 @@ private:
     std::array<float, kSlots> mix{};
     juce::SpinLock lk;
     std::vector<float> scrL, scrR;
-    double sampleRate = 48000.0; int maxBlk = 512;
+    double sampleRate = 48000.0; int maxBlk = 512; juce::String recDir; double recSr = 0.0; std::atomic<bool> recReady{false};
 };
 
 } // namespace pb
