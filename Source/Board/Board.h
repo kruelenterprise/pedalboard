@@ -61,7 +61,7 @@ public:
 
     // ---- audio (thread de audio)
     std::atomic<float> inGainDb{0.f}, outGainDb{0.f};                     // -24..+24 dB
-    std::atomic<float> inPeak{0.f}, outPeak{0.f};                         // pico do ultimo bloco (medidores)
+    std::atomic<float> inPeak{0.f}, outPeak{0.f}, outPeakL{0.f}, outPeakR{0.f};                         // pico do ultimo bloco (medidores)
 
     // ---- protecao contra microfonia
     FeedbackGuard guard;
@@ -118,9 +118,9 @@ private:
                 }
             }
         }
-        float po = 0.f;
-        for (int i = 0; i < n; ++i) { l[i] = std::clamp(fin(l[i]) * go, -1.f, 1.f); r[i] = std::clamp(fin(r[i]) * go, -1.f, 1.f); po = std::max(po, std::max(std::fabs(l[i]), std::fabs(r[i]))); }
-        outPeak.store(po, std::memory_order_relaxed);
+        float po = 0.f, pl = 0.f, pr = 0.f;
+        for (int i = 0; i < n; ++i) { l[i] = std::clamp(fin(l[i]) * go, -1.f, 1.f); r[i] = std::clamp(fin(r[i]) * go, -1.f, 1.f); pl = std::max(pl, std::fabs(l[i])); pr = std::max(pr, std::fabs(r[i])); }
+        po = std::max(pl, pr); outPeak.store(po, std::memory_order_relaxed); outPeakL.store(pl, std::memory_order_relaxed); outPeakR.store(pr, std::memory_order_relaxed);
         if (rdy) recWet.process(l, r, n);                                   // grava a saida; se um take WET toca, ele a substitui
         guard.apply(l, r, n);                                               // microfonia detectada: saida silenciada
     }

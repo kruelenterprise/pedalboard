@@ -76,6 +76,6 @@ if(PEDALBOARD_BUILD_APP)
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "O PEDAL BOARD precisa da entrada de audio da sua interface para processar a guitarra.")
   target_sources(PedalBoard PRIVATE Source/App/Main.cpp)
-  target_compile_definitions(PedalBoard PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_compile_definitions(PedalBoard PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1)
   target_link_libraries(PedalBoard PRIVATE pedalboard_host pedalboard_skin juce::juce_audio_utils juce::juce_gui_basics juce::juce_recommended_config_flags)
 endif()

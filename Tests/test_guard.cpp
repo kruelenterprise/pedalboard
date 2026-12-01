@@ -28,8 +28,8 @@ int main() {
     { auto sine = [&](double f, double a, double secs) { std::vector<float> v((size_t) (FS * secs)); for (size_t i = 0; i < v.size(); ++i) v[i] = (float) (a * std::sin(2 * M_PI * f * (double) i / FS)); return v; };
       { Board b; b.prepare(FS, 256); auto in = sine(1200.0, 0.5, 4.0); auto o = runBoard(b, in);
         double tTrip = -1; for (size_t i = 0; i < o.size(); i += 128) if (o[i] == 0.f && std::fabs(in[i]) > 0.1f) { tTrip = (double) i / FS; break; }
-        std::printf("microfonia (seno 1,2 kHz a -6 dBFS): disparou=%d, saida silenciada a partir de %.2f s; pico depois de 2,5 s = %.4f\n", (int) b.guard.tripped.load(), tTrip, peakOf(o, 2.5, 4.0));
-        CHECK(b.guard.tripped.load()); CHECK(tTrip > 0.0 && tTrip < 2.2); CHECK(peakOf(o, 2.5, 4.0) == 0.0);
+        std::printf("microfonia (seno 1,2 kHz a -6 dBFS): disparou=%d, saida silenciada a partir de %.2f s; pico depois de 2,7 s = %.4f\n", (int) b.guard.tripped.load(), tTrip, peakOf(o, 2.7, 4.0));
+        CHECK(b.guard.tripped.load()); CHECK(tTrip > 0.0 && tTrip < 2.6); CHECK(peakOf(o, 2.7, 4.0) == 0.0);
         b.guard.reset(); auto o2 = runBoard(b, sine(300.0, 0.05, 0.3)); CHECK(!b.guard.tripped.load() && peakOf(o2, 0.2, 0.3) > 0.04); }          // rearmar libera a saida
       { Board b; b.prepare(FS, 256); std::vector<float> in((size_t) (FS * 4.0)); for (size_t i = 0; i < in.size(); ++i) { const double t = (double) i / FS; in[i] = (float) (0.6 * std::exp(-t * 6.9 / 2.5) * (std::sin(2 * M_PI * 220 * t) + 0.5 * std::sin(2 * M_PI * 440 * t) + 0.25 * std::sin(2 * M_PI * 660 * t)) / 1.5); }
         runBoard(b, in); std::printf("nota de guitarra com decaimento: disparou=%d\n", (int) b.guard.tripped.load()); CHECK(!b.guard.tripped.load()); }

@@ -1,0 +1,293 @@
+#pragma once
+// PEDAL BOARD - faixa superior da interface: INPUT (knob + medidor) | RECORDER | LEARN TONE | OUTPUT (knob + medidor).
+// Desenha por cima da arte (as partes dinamicas sao redesenhadas) e trata os cliques. Coordenadas = pixels da arte (1672 x 941).
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <filesystem>
+#include <set>
+#include <thread>
+#include "Board/Board.h"
+#include "Board/State.h"
+#include "Board/LearnTone.h"
+
+namespace pbui {
+
+class Strip {
+public:
+    using R = juce::Rectangle<float>;
+    struct Hooks {
+        std::function<void(const juce::String&, int)> flash;                    // aviso discreto (texto, ms)
+        std::function<void(juce::Graphics&, R)> cover;                          // apaga um retangulo da arte (cor do entorno)
+        std::function<void()> repaint;
+        std::function<void()> openSetup;
+        std::function<void()> chainReplaced;                                    // a cadeia foi trocada pelo LEARN TONE (fechar editores, desligar snapshot aceso)
+        std::function<juce::Component*()> dialogParent;
+    };
+    Strip(pb::Board& b, juce::File dataDirectory, Hooks h) : board(b), dir(std::move(dataDirectory)), hk(std::move(h)), alive(std::make_shared<std::atomic<bool>>(true)) {
+        request.setMultiLine(false); request.setReturnKeyStartsNewLine(false); request.setFont(juce::FontOptions(14.f)); request.setTextToShowWhenEmpty(juce::String::fromUTF8("Descreva o timbre que voc\xc3\xaa quer (ex.: limpo, estilo Pink Floyd, com reverb)"), pbui::dim);
+        request.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); request.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack); request.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colour(0x66ff9a1f));
+        request.setColour(juce::TextEditor::textColourId, pbui::text); request.setColour(juce::TextEditor::highlightColourId, pbui::accent.withAlpha(0.4f)); request.setIndents(2, 3);
+        request.onReturnKey = [this] { analyseAndCreate(); };
+        formats.registerBasicFormats(); loadSettings(); for (auto& v : liveHist) v = 0.f; refreshTakeNames();
+    }
+    ~Strip() { *alive = false; }
+    juce::TextEditor request;
+
+    // ---------------------------------------------------------------- por quadro (30 Hz)
+    void tick() {
+        const float pi = board.inPeak.load(), po = board.outPeak.load();
+        mIn = std::max(pi, mIn * 0.86f); mOut = std::max(po, mOut * 0.86f);
+        if (pi >= 0.98f) clipIn = 30; else if (clipIn) --clipIn; if (po >= 0.98f) clipOut = 30; else if (clipOut) --clipOut;
+        if (board.recording()) { histAcc = std::max(histAcc, pi); if (++histN >= 3) { histN = 0; for (size_t i = 0; i + 1 < liveHist.size(); ++i) liveHist[i] = liveHist[i + 1]; liveHist.back() = histAcc; histAcc = 0.f; } wasRec = true; }
+        else if (wasRec) finishTake();
+        if (board.guard.tripped.load()) { if (!tripShown) { tripShown = true; hk.flash(juce::String::fromUTF8("MICROFONIA DETECTADA: sa\xc3\xad" "da silenciada. Clique no bot\xc3\xa3o OUTPUT para liberar (abaixe o volume da caixa ou use fones)."), 15000); } } else tripShown = false;
+    }
+
+    // ---------------------------------------------------------------- desenho
+    void paint(juce::Graphics& g) {
+        paintKnob(g, kInKnob, board.inGainDb.load(), mIn, mIn, clipIn > 0, kInMeter, false);
+        paintKnob(g, pbui::kOutKnob, board.outGainDb.load(), 0.f, 0.f, clipOut > 0, kOutMeter, true);
+        paintRecorder(g); paintLearn(g);
+    }
+    void paintMetersOnly(juce::Graphics&) {}
+
+    // ---------------------------------------------------------------- mouse (p em pixels da arte). Devolve true se tratou.
+    bool down(juce::Point<float> p, const juce::MouseEvent& e) {
+        for (int k = 0; k < 2; ++k) { const auto box = k == 0 ? kInKnob : kOutKnob;
+            if (box.getCentre().getDistanceFrom(p) < 46.f) { knob = k; knobStartDb = k == 0 ? board.inGainDb.load() : board.outGainDb.load(); knobStartY = e.getPosition().y;
+                if (k == 1 && board.guard.tripped.load()) { board.guard.reset(); hk.flash(juce::String::fromUTF8("SA\xc3\x8d" "DA LIBERADA (prote\xc3\xa7\xc3\xa3o rearmada)"), 2500); }
+                if (e.getNumberOfClicks() >= 2) { setGain(k, 0.f); knobStartDb = 0.f; } return true; } }
+        if (kRecBar.contains(p) || kRecWave.contains(p)) { if (seekTo(p)) { barDrag = true; return true; } }
+        return false;
+    }
+    bool drag(const juce::MouseEvent& e, juce::Point<float> p) {
+        if (knob >= 0) { setGain(knob, std::round(std::clamp(knobStartDb + (float) (knobStartY - e.getPosition().y) * 0.25f, -24.f, 24.f) * 10.f) / 10.f); hk.flash(juce::String(knob == 0 ? "ENTRADA " : juce::String::fromUTF8("SA\xc3\x8d" "DA ")) + juce::String(knob == 0 ? board.inGainDb.load() : board.outGainDb.load(), 1) + " dB", 800); return true; }
+        if (barDrag) { seekTo(p); return true; }
+        return false;
+    }
+    bool up(juce::Point<float> p, const juce::MouseEvent&) {
+        if (knob >= 0) { knob = -1; return true; } if (barDrag) { barDrag = false; return true; }
+        for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) { recButton(i); return true; }
+        if (kRecFolder.contains(p)) { folderMenu(); return true; } if (kRecTrash.contains(p)) { deleteTake(); return true; }
+        if (kLtUpload.contains(p)) { chooseReference(); return true; } if (kLtGo.contains(p)) { analyseAndCreate(); return true; } if (kLtGear.contains(p)) { gearMenu(); return true; }
+        return false;
+    }
+    bool wantsPoint(juce::Point<float> p) const { return kInKnob.expanded(8).contains(p) || kOutKnob.expanded(8).contains(p) || kRecPanel.contains(p) || kLtPanel.contains(p); }
+
+    juce::String tooltip(juce::Point<float> p) const {
+        if (kInKnob.expanded(8).contains(p)) return juce::String::fromUTF8("INPUT: ganho de entrada (-24 a +24 dB). Arraste para cima/baixo; duplo clique volta a 0 dB. Se o medidor ficar vermelho, abaixe.");
+        if (kInMeter.contains(p)) return juce::String::fromUTF8("Medidor da entrada (pico). Vermelho = estourando: abaixe o INPUT ou o ganho da interface.");
+        if (kOutKnob.expanded(8).contains(p)) return board.guard.tripped.load() ? juce::String::fromUTF8("Microfonia detectada: a sa\xc3\xad" "da est\xc3\xa1 silenciada. Clique aqui para liberar (depois de abaixar a caixa ou usar fones).") : juce::String::fromUTF8("OUTPUT: volume de sa\xc3\xad" "da (-24 a +24 dB). Arraste; duplo clique volta a 0 dB. Clique tamb\xc3\xa9m rearma a prote\xc3\xa7\xc3\xa3o contra microfonia.");
+        if (kOutMeter.contains(p)) return juce::String::fromUTF8("Medidor da sa\xc3\xad" "da (pico, esquerdo e direito).");
+        static const char* tb[5] = { "REC: grava a entrada (DRY) e a sa\xc3\xad" "da final (WET) da cadeia. Clique de novo para parar. At\xc3\xa9 10 minutos.", "PLAY: toca o take. DRY = o take entra na cadeia (voc\xc3\xaa ouve o timbre com ele); WET = toca como foi gravado. Escolha no \xc3\xad" "cone da pasta.", "PAUSE: pausa a reprodu\xc3\xa7\xc3\xa3o.", "STOP: para a grava\xc3\xa7\xc3\xa3o ou a reprodu\xc3\xa7\xc3\xa3o e volta ao in\xc3\xad" "cio.", "LOOP: repete o take." };
+        for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) return juce::String::fromUTF8(tb[i]);
+        if (kRecWave.contains(p)) return juce::String::fromUTF8("Forma de onda do take. Clique para ir a esse ponto.");
+        if (kRecBar.contains(p)) return juce::String::fromUTF8("Posi\xc3\xa7\xc3\xa3o no take. Arraste para avan\xc3\xa7" "ar ou voltar.");
+        if (kRecFolder.contains(p)) return juce::String::fromUTF8("Takes: escolher, importar WAV, exportar DRY/WET e modo de reprodu\xc3\xa7\xc3\xa3o.");
+        if (kRecTrash.contains(p)) return juce::String::fromUTF8("Apagar o take selecionado (pede confirma\xc3\xa7\xc3\xa3o).");
+        if (kRecTime.contains(p)) return juce::String::fromUTF8("Tempo atual / dura\xc3\xa7\xc3\xa3o m\xc3\xa1xima da grava\xc3\xa7\xc3\xa3o (10 min).");
+        if (kLtRequest.contains(p)) return juce::String::fromUTF8("Escreva o timbre que voc\xc3\xaa quer (instrumento, estilo, ambiente). Enter = ANALISAR E CRIAR.");
+        if (kLtUpload.contains(p)) return juce::String::fromUTF8("Envie a m\xc3\xbasica/\xc3\xa1udio de refer\xc3\xaancia (MP3, WAV, FLAC, AIFF). A an\xc3\xa1lise \xc3\xa9 feita no seu computador; o \xc3\xa1udio nunca \xc3\xa9 enviado.");
+        if (kLtGo.contains(p)) return juce::String::fromUTF8("ANALISAR E CRIAR: mede a refer\xc3\xaancia e monta a cadeia do timbre pedido (com IA se houver chave; sen\xc3\xa3o, plano offline). Voc\xc3\xaa pode DESFAZER pela engrenagem.");
+        if (kLtGear.contains(p)) return juce::String::fromUTF8("Ajustes do LEARN TONE: chave da IA, modelo, modo offline, desfazer o \xc3\xbaltimo timbre e privacidade.");
+        if (kLtPanel.contains(p)) return juce::String::fromUTF8("LEARN TONE: a IA prepara o timbre a partir da sua refer\xc3\xaancia e do que voc\xc3\xaa pedir.");
+        return {};
+    }
+
+    // ---------------------------------------------------------------- LEARN TONE (publico para testes manuais)
+    bool hasUndo() const { return undoState.isNotEmpty(); }
+    juce::String lastPlanNotes;
+
+private:
+    // ---- knobs/medidores
+    void setGain(int k, float db) { (k == 0 ? board.inGainDb : board.outGainDb).store(db); hk.repaint(); }
+    void paintKnob(juce::Graphics& g, R box, float db, float levelL, float levelR, bool clip, R meter, bool isOut) {
+        if (isOut) { mOutLv = std::max(board.outPeakL.load(), mOutLv * 0.86f); mOutRv = std::max(board.outPeakR.load(), mOutRv * 0.86f); levelL = mOutLv; levelR = mOutRv; }
+        const auto c = box.getCentre(); const float pi = juce::MathConstants<float>::pi;
+        hk.cover(g, R(c.x - 50.f, c.y - 45.f, 100.f, 90.f)); hk.cover(g, R(c.x - 44.f, 199.f, 88.f, 24.f));
+        const float rr = 44.f, lim = pi * 0.75f; juce::Path track; track.addCentredArc(c.x, c.y, rr, rr, 0.f, -lim, lim, true);
+        g.setColour(juce::Colour(0xff2b2d30)); g.strokePath(track, juce::PathStrokeType(3.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        const float ang = juce::jlimit(-1.f, 1.f, db / 24.f) * lim; juce::Path lit; lit.addCentredArc(c.x, c.y, rr, rr, 0.f, std::min(0.f, ang), std::max(0.f, ang), true);
+        g.setColour(pbui::orange); g.strokePath(lit, juce::PathStrokeType(3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(juce::Colour(0xff6b6e72)); g.fillEllipse(c.x - 1.5f, c.y - rr - 1.5f, 3.f, 3.f);
+        juce::ColourGradient grad(juce::Colour(0xff9a9ca0), c.x - 16, c.y - 20, juce::Colour(0xff1d1e20), c.x + 20, c.y + 24, false); g.setGradientFill(grad); g.fillEllipse(c.x - 31, c.y - 31, 62, 62);
+        g.setColour(juce::Colour(0xff050506)); g.drawEllipse(c.x - 31, c.y - 31, 62, 62, 1.5f);
+        g.setColour(pbui::orange); juce::Path tick; tick.addRoundedRectangle(-1.6f, -27.f, 3.2f, 13.f, 1.6f); g.fillPath(tick, juce::AffineTransform::rotation(ang).translated(c.x, c.y));
+        g.setColour(isOut && board.guard.tripped.load() ? juce::Colour(0xffff5a4a) : pbui::text); g.setFont(juce::FontOptions(15.f)); g.drawText(isOut && board.guard.tripped.load() ? "MUTE" : juce::String(db, 1) + " dB", R(c.x - 44.f, 202.f, 88.f, 20.f), juce::Justification::centred);
+        // medidor: 2 colunas x 22 segmentos
+        g.setColour(juce::Colour(0xff08090a)); g.fillRoundedRectangle(meter.reduced(2.f, 2.f), 3.f);
+        for (int col = 0; col < 2; ++col) { const float lv = col == 0 ? levelL : levelR; const float d = juce::Decibels::gainToDecibels(lv, -60.f);
+            for (int s = 0; s < 22; ++s) { const bool on = d > -60.f + (float) s * (60.f / 22.f) + 1.f; const float y = meter.getBottom() - 7.f - (float) s * 4.45f;
+                const auto base = s >= 20 ? juce::Colour(0xffe8352a) : (s >= 14 ? juce::Colour(0xfff0b21a) : juce::Colour(0xff3fcf6a));
+                g.setColour(on ? base : base.withAlpha(0.14f)); g.fillRect(meter.getX() + 5.f + (float) col * 10.5f, y, 8.f, 3.4f); } }
+        if (clip) { g.setColour(juce::Colour(0xffff3b30)); g.fillEllipse(meter.getCentreX() - 3.f, meter.getY() - 1.f, 6.f, 6.f); }
+    }
+
+    // ---- gravador
+    static juce::String hms(double s) { const int t = (int) std::max(0.0, s); return juce::String::formatted("%02d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60); }
+    void paintRecorder(juce::Graphics& g) {
+        const bool rec = board.recording(); auto& ar = board.active(); const auto st = ar.getState();
+        hk.cover(g, kRecDot); g.setColour(rec ? juce::Colour(0xffff2a22) : juce::Colour(0xff5a1210)); g.fillEllipse(kRecDot.reduced(3.f)); if (rec && ((juce::Time::getMillisecondCounter() / 500) & 1)) { g.setColour(juce::Colour(0x55ff2a22)); g.fillEllipse(kRecDot.expanded(1.f)); }
+        hk.cover(g, kRecTime); g.setColour(pbui::text); g.setFont(juce::FontOptions(14.f)); g.drawText(hms(board.recSeconds()) + " / 10:00:00", kRecTime, juce::Justification::centredLeft);
+        hk.cover(g, kRecWave.expanded(1.f)); g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(kRecWave, 6.f); g.setColour(juce::Colour(0xff2c2e31)); g.drawRoundedRectangle(kRecWave, 6.f, 1.2f);
+        const auto inner = kRecWave.reduced(6.f, 6.f); const float midY = inner.getCentreY(), hh = inner.getHeight() * 0.5f; g.setColour(juce::Colour(0xfff08a1c));
+        if (rec) { for (size_t i = 0; i < liveHist.size(); ++i) { const float x = inner.getX() + inner.getWidth() * (float) i / (float) liveHist.size(); const float a = juce::jlimit(0.f, 1.f, liveHist[i]) * hh; g.drawLine(x, midY - a, x, midY + a, 1.2f); } g.setFont(juce::FontOptions(11.f)); g.setColour(juce::Colour(0xffff4a3a)); g.drawText("REC", kRecWave.reduced(8.f, 3.f), juce::Justification::topRight); }
+        else { const auto pk = ar.peaks(); if (!pk.empty()) { const int w = (int) inner.getWidth(); for (int x = 0; x < w; ++x) { const auto& q = pk[(size_t) ((double) x / w * (double) pk.size())]; const float lo = juce::jlimit(-1.f, 1.f, q.first), hi = juce::jlimit(-1.f, 1.f, q.second); g.drawLine(inner.getX() + (float) x, midY - hi * hh, inner.getX() + (float) x, midY - lo * hh + 0.5f, 1.f); } }
+               else { g.setFont(juce::FontOptions(11.f)); g.setColour(pbui::dim); g.drawText(juce::String::fromUTF8("sem take: aperte REC"), kRecWave, juce::Justification::centred); } }
+        const double fr = takeFraction(); hk.cover(g, kRecBar); g.setColour(juce::Colour(0xff4a4d50)); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth(), 3.f, 1.5f);
+        g.setColour(pbui::orange); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth() * (float) fr, 3.f, 1.5f); g.setColour(juce::Colour(0xfff3ece0)); g.fillEllipse(kRecBar.getX() + kRecBar.getWidth() * (float) fr - 6.f, kRecBar.getCentreY() - 6.f, 12.f, 12.f);
+        auto mark = [&](int i, bool on) { if (!on) return; g.setColour(pbui::orange.withAlpha(0.22f)); g.fillRoundedRectangle(kRecBtn[i], 8.f); g.setColour(pbui::orange); g.drawRoundedRectangle(kRecBtn[i].reduced(1.f), 8.f, 2.4f); };
+        mark(0, rec); mark(1, st == prismrec::State::Play); mark(2, st == prismrec::State::Paused); mark(4, ar.loopEnabled());
+        if (!board.recorderReady()) { g.setColour(juce::Colour(0xb00b0c0d)); g.fillRoundedRectangle(kRecPanel.reduced(6.f), 10.f); g.setColour(pbui::dim); g.setFont(juce::FontOptions(13.f)); g.drawText(juce::String::fromUTF8("gravador indispon\xc3\xadvel (sem \xc3\xa1udio)"), kRecPanel, juce::Justification::centred); }
+        else if (st == prismrec::State::Error) { g.setColour(juce::Colour(0xffff5a4a)); g.setFont(juce::FontOptions(12.f)); g.drawText(juce::String(ar.lastError()), R(kRecPanel.getX() + 300.f, 92.f, 300.f, 18.f), juce::Justification::centredRight); }
+    }
+    double takeFraction() { auto& ar = board.active(); if (board.recording() || !ar.hasTake()) return 0.0; const auto t = ar.current(); const double len = (double) (t.end() - t.start()); if (len <= 0) return 0.0; return std::clamp(((double) ar.positionFrames() - (double) t.start()) / len, 0.0, 1.0); }
+    bool seekTo(juce::Point<float> p) {
+        if (board.recording() || !board.recorderReady()) return false; auto& a = board.active(); if (!a.hasTake()) return false; const auto t = a.current();
+        const double f = std::clamp(((double) p.x - (double) (kRecBar.getX())) / (double) kRecBar.getWidth(), 0.0, 1.0); const int64_t fr = (int64_t) t.start() + (int64_t) (f * (double) (t.end() - t.start()));
+        board.recDry.seekFrame(fr); board.recWet.seekFrame(fr); hk.repaint(); return true;
+    }
+    void recButton(int i) {
+        if (!board.recorderReady()) { hk.flash(juce::String::fromUTF8("GRAVADOR INDISPON\xc3\x8dVEL: sem dispositivo de \xc3\xa1udio ativo"), 4000); return; }
+        switch (i) {
+            case 0: if (board.recording()) { board.recStop(); hk.flash(juce::String::fromUTF8("GRAVA\xc3\x87\xc3\x83O PARADA: salvando o take..."), 2500); }
+                    else { knownDry = ids(board.recDry); knownWet = ids(board.recWet); if (board.recStart()) hk.flash(juce::String::fromUTF8("GRAVANDO (entrada DRY + sa\xc3\xad" "da WET)"), 2500); else hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL GRAVAR: ") + juce::String(board.recDry.lastError()), 5000); } break;
+            case 1: if (!board.active().hasTake()) hk.flash(juce::String::fromUTF8("SEM TAKE: grave primeiro (REC) ou importe um WAV (pasta)"), 3500); else if (!board.play()) hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL TOCAR O TAKE"), 3000); else if (board.playMode.load() == (int) pb::Board::PlayMode::DryThroughChain) hk.flash(juce::String::fromUTF8("TOCANDO O TAKE DRY PELA CADEIA (a entrada ao vivo fica em sil\xc3\xaancio)"), 3500); break;
+            case 2: board.pausePlay(); break; case 3: board.stopAll(); break;
+            default: { const bool on = !board.recDry.loopEnabled(); board.recDry.setLoop(on); board.recWet.setLoop(on); hk.flash(on ? "LOOP LIGADO" : "LOOP DESLIGADO", 1200); } }
+        hk.repaint();
+    }
+    static std::set<std::string> ids(prismrec::Recorder& r) { std::set<std::string> s; for (auto& t : r.takes()) s.insert(t.id); return s; }
+    void finishTake() {   // chamado no tick depois de parar: quando os arquivos aparecem, os dois (DRY e WET) recebem o mesmo nome e ficam selecionados
+        std::string d, w; for (auto& t : board.recDry.takes()) if (!knownDry.count(t.id)) d = t.id; for (auto& t : board.recWet.takes()) if (!knownWet.count(t.id)) w = t.id;
+        if (d.empty() && w.empty()) { if (++waitTake > 90) { wasRec = false; waitTake = 0; } return; }
+        if ((d.empty() || w.empty()) && ++waitTake < 90) return;
+        wasRec = false; waitTake = 0; const std::string name = juce::Time::getCurrentTime().formatted("Take %d-%m %H:%M:%S").toStdString();
+        if (!d.empty()) { board.recDry.renameTake(d, name); board.recDry.selectTake(d); board.recDry.refreshPeaks(); } if (!w.empty()) { board.recWet.renameTake(w, name); board.recWet.selectTake(w); board.recWet.refreshPeaks(); }
+        hk.flash(juce::String::fromUTF8("TAKE SALVO: ") + juce::String(name), 3000); hk.repaint();
+    }
+    void refreshTakeNames() {}
+    void selectByName(const std::string& name) { for (auto& t : board.recDry.takes()) if (t.name == name) board.recDry.selectTake(t.id); for (auto& t : board.recWet.takes()) if (t.name == name) board.recWet.selectTake(t.id); board.recDry.refreshPeaks(); board.recWet.refreshPeaks(); hk.repaint(); }
+    void folderMenu() {
+        if (!board.recorderReady()) return; juce::PopupMenu m; auto tk = board.recDry.takes(); std::sort(tk.begin(), tk.end(), [](auto& a, auto& b) { return a.created > b.created; }); const auto cur = board.recDry.selectedId();
+        m.addSectionHeader(juce::String::fromUTF8("Takes (clique para selecionar)")); int n = 0; for (auto& t : tk) { if (n >= 20) break; m.addItem(100 + n, juce::String(t.name.empty() ? t.id.substr(0, 8) : t.name) + "  (" + hms((double) (t.end() - t.start()) / std::max(1, t.sampleRate)) + ")", true, t.id == cur); ++n; }
+        if (tk.empty()) m.addItem(1, juce::String::fromUTF8("(nenhum take ainda)"), false);
+        m.addSeparator(); m.addItem(2, juce::String::fromUTF8("Importar WAV como take DRY...")); m.addItem(3, "Exportar take DRY (WAV)...", board.recDry.hasTake()); m.addItem(4, juce::String::fromUTF8("Exportar take WET (WAV, com a cadeia)..."), board.recWet.hasTake());
+        m.addSeparator(); const bool dry = board.playMode.load() == (int) pb::Board::PlayMode::DryThroughChain; m.addItem(5, juce::String::fromUTF8("Reproduzir: DRY pela cadeia (ouve o timbre com o take)"), true, dry); m.addItem(6, juce::String::fromUTF8("Reproduzir: WET como foi gravado"), true, !dry);
+        m.showMenuAsync(juce::PopupMenu::Options(), [this, tk](int id) {
+            if (id >= 100 && id - 100 < (int) tk.size()) { board.stopAll(); const auto sorted = tk; selectByName(sorted[(size_t) (id - 100)].name.empty() ? std::string() : sorted[(size_t) (id - 100)].name); if (sorted[(size_t) (id - 100)].name.empty()) { board.recDry.selectTake(sorted[(size_t) (id - 100)].id); board.recDry.refreshPeaks(); } }
+            else if (id == 2) importWav(); else if (id == 3) exportTake(false); else if (id == 4) exportTake(true);
+            else if (id == 5) board.playMode = (int) pb::Board::PlayMode::DryThroughChain; else if (id == 6) board.playMode = (int) pb::Board::PlayMode::WetAsRecorded; hk.repaint(); });
+    }
+    void importWav() {
+        chooser = std::make_unique<juce::FileChooser>(juce::String::fromUTF8("Importar \xc3\xa1udio WAV"), juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.wav", true);
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) { const auto f = fc.getResult(); if (f == juce::File()) return;
+            const auto before = ids(board.recDry); if (!board.recDry.importWav(f.getFullPathName().toStdString(), f.getFileNameWithoutExtension().toStdString())) { hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL IMPORTAR: ") + juce::String(board.recDry.lastError()), 6000); return; }
+            for (auto& t : board.recDry.takes()) if (!before.count(t.id)) board.recDry.selectTake(t.id); board.recDry.refreshPeaks(); board.playMode = (int) pb::Board::PlayMode::DryThroughChain; hk.flash(juce::String::fromUTF8("IMPORTADO: ") + f.getFileNameWithoutExtension() + " (toca como DRY pela cadeia)", 4000); hk.repaint(); });
+    }
+    void exportTake(bool wet) {
+        auto& r = wet ? board.recWet : board.recDry; if (!r.hasTake()) return; const auto id = r.selectedId(); const auto nm = juce::String(r.current().name);
+        chooser = std::make_unique<juce::FileChooser>(juce::String::fromUTF8("Exportar WAV"), juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile(juce::File::createLegalFileName(nm) + (wet ? "_WET.wav" : "_DRY.wav")), "*.wav", true);
+        chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, wet, id](const juce::FileChooser& fc) { auto f = fc.getResult(); if (f == juce::File()) return; if (!f.hasFileExtension("wav")) f = f.withFileExtension("wav");
+            auto a = alive; auto* rr = wet ? &board.recWet : &board.recDry; const auto path = f.getFullPathName().toStdString();
+            std::thread([this, a, rr, id, path, name = f.getFileName()] { const bool ok = rr->exportDry(id, path, 24); juce::MessageManager::callAsync([this, a, ok, name] { if (*a) hk.flash(ok ? juce::String::fromUTF8("EXPORTADO: ") + name : juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL EXPORTAR"), 4000); }); }).detach(); });
+    }
+    void deleteTake() {
+        if (!board.recorderReady() || !board.recDry.hasTake() || board.recording()) { hk.flash(juce::String::fromUTF8("N\xc3\x83O H\xc3\x81 TAKE PARA APAGAR"), 2500); return; }
+        const auto name = board.recDry.current().name; const auto dryId = board.recDry.selectedId();
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::WarningIcon).withTitle(juce::String::fromUTF8("Apagar take?")).withMessage(juce::String::fromUTF8("O take \"") + juce::String(name) + juce::String::fromUTF8("\" (DRY e WET) ser\xc3\xa1 apagado do disco. Isso n\xc3\xa3o pode ser desfeito.")).withButton(juce::String::fromUTF8("Apagar")).withButton("Cancelar").withAssociatedComponent(hk.dialogParent ? hk.dialogParent() : nullptr),
+            [this, name, dryId](int r) { if (r != 1) return; board.stopAll(); std::string wetId; for (auto& t : board.recWet.takes()) if (!name.empty() && t.name == name) wetId = t.id; board.recDry.deleteTake(dryId); if (!wetId.empty()) board.recWet.deleteTake(wetId);
+                auto tk = board.recDry.takes(); if (!tk.empty()) selectByName(tk.back().name); board.recDry.refreshPeaks(); board.recWet.refreshPeaks(); hk.flash("TAKE APAGADO", 2500); });
+    }
+
+    // ---- LEARN TONE
+    void paintLearn(juce::Graphics& g) {
+        hk.cover(g, R(944.f, 162.f, 214.f, 50.f)); g.setColour(pbui::text); g.setFont(juce::FontOptions(14.5f)); const bool have = refFile != juce::File();
+        g.drawFittedText(have ? refFile.getFileName() : juce::String::fromUTF8("Upload da M\xc3\xbasica / \xc3\x81udio"), juce::Rectangle<float>(944.f, 164.f, 214.f, 22.f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(11.5f)); g.drawText(analysing ? juce::String::fromUTF8("analisando o \xc3\xa1udio...") : (feats.valid ? juce::String((int) feats.seconds) + juce::String::fromUTF8(" s analisados \xe2\x80\xa2 pronto") : juce::String::fromUTF8("MP3 \xe2\x80\xa2 WAV \xe2\x80\xa2 FLAC \xe2\x80\xa2 AIFF")), R(944.f, 190.f, 214.f, 18.f), juce::Justification::centred);
+        hk.cover(g, R(request.getX() > 0 ? 940.f : 940.f, 130.f, 505.f, 24.f)); // o campo de texto (componente) fica por cima
+        if (busy) { g.setColour(juce::Colour(0xe0201408)); g.fillRoundedRectangle(kLtGo, 12.f); g.setColour(pbui::orange); g.setFont(juce::FontOptions(15.f, juce::Font::bold)); g.drawText(juce::String::fromUTF8("CRIANDO O TIMBRE..."), kLtGo, juce::Justification::centred); }
+    }
+    void chooseReference() {
+        if (busy) return; chooser = std::make_unique<juce::FileChooser>(juce::String::fromUTF8("Escolha a m\xc3\xbasica ou \xc3\xa1udio de refer\xc3\xaancia"), juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.mp3;*.wav;*.flac;*.aif;*.aiff;*.aifc;*.ogg", true);
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) { const auto f = fc.getResult(); if (f == juce::File()) return; setReference(f); });
+    }
+public:
+    void setReference(const juce::File& f) {
+        refFile = f; feats = {}; analysing = true; hk.repaint(); auto a = alive; juce::AudioFormatManager* fm = &formats; const juce::String path = f.getFullPathName();
+        std::thread([this, a, fm, path] { std::string err; auto ft = loadAndAnalyse(*fm, juce::File(path), err); juce::MessageManager::callAsync([this, a, ft, err] { if (!*a) return; analysing = false; feats = ft;
+            if (!ft.valid) { refFile = juce::File(); hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL ANALISAR: ") + juce::String(err), 7000); } else hk.flash(juce::String::fromUTF8("REFER\xc3\x8aNCIA ANALISADA NO SEU COMPUTADOR (") + juce::String((int) ft.seconds) + " s). " + juce::String::fromUTF8("Agora descreva o timbre e clique ANALISAR E CRIAR."), 5000); hk.repaint(); }); }).detach();
+    }
+    // Decodifica no maximo o trecho do meio de 120 s (nao carrega a musica inteira) e mede. Sem rede.
+    static pb::lt::Features loadAndAnalyse(juce::AudioFormatManager& fm, const juce::File& f, std::string& err) {
+        std::unique_ptr<juce::AudioFormatReader> rd(fm.createReaderFor(f)); if (!rd) { err = "formato nao suportado (use MP3, WAV, FLAC ou AIFF)"; return {}; }
+        if (rd->lengthInSamples < (juce::int64) (rd->sampleRate * 0.5)) { err = "audio curto demais (menos de 0,5 s)"; return {}; }
+        const juce::int64 maxN = (juce::int64) (120.0 * rd->sampleRate), N = std::min<juce::int64>(rd->lengthInSamples, maxN), start = (rd->lengthInSamples - N) / 2;
+        juce::AudioBuffer<float> buf((int) std::min<int>(2, (int) rd->numChannels), (int) N); if (!rd->read(&buf, 0, (int) N, start, true, true)) { err = "falha ao ler o arquivo"; return {}; }
+        const float* L = buf.getReadPointer(0); const float* R = buf.getNumChannels() > 1 ? buf.getReadPointer(1) : nullptr; auto ft = pb::lt::analyse(L, R, (size_t) N, rd->sampleRate); if (!ft.valid) err = "o trecho analisado est\xc3\xa1 em sil\xc3\xaancio"; return ft;
+    }
+private:
+    void analyseAndCreate() {
+        if (busy || analysing) { hk.flash(juce::String::fromUTF8("AGUARDE: an\xc3\xa1lise em andamento"), 2000); return; }
+        const std::string req = request.getText().trim().toStdString(); if (!feats.valid && req.empty()) { hk.flash(juce::String::fromUTF8("ENVIE UMA M\xc3\x9aSICA OU ESCREVA O TIMBRE QUE VOC\xc3\x8a QUER"), 4500); return; }
+        busy = true; hk.repaint(); auto a = alive; const auto f = feats; const bool haveF = feats.valid; const auto cfg = cfgNow(); const bool useAi = !cfg.apiKey.empty() && !offlineOnly;
+        std::thread([this, a, f, haveF, req, cfg, useAi] {
+            pb::lt::Plan plan; std::string how, err;
+            if (useAi) { std::string out; if (pb::lt::anthropicComplete(cfg, pb::lt::systemPrompt(), pb::lt::userPrompt(haveF ? &f : nullptr, req), out, err) && pb::lt::parsePlan(out, plan, err)) { plan.source = "IA (" + cfg.model + ")"; how = "ia"; } else how = "falhou: " + err; }
+            if (how != "ia") { plan = pb::lt::heuristicPlan(haveF ? &f : nullptr, req); if (!useAi) how = cfg.apiKey.empty() ? "sem chave da IA" : "modo offline"; }
+            juce::MessageManager::callAsync([this, a, plan, how] { if (!*a) return; busy = false; offerPlan(plan, how); hk.repaint(); }); }).detach();
+    }
+    void offerPlan(const pb::lt::Plan& plan, const std::string& how) {
+        if (plan.chain.empty()) { hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL MONTAR O TIMBRE (plano vazio)"), 6000); return; }
+        juce::String chain; for (auto& p : plan.chain) chain += (chain.isEmpty() ? "" : " > ") + juce::String(p.effect).toUpperCase();
+        const bool aiOk = how == "ia"; juce::String why = aiOk ? juce::String() : (how == "sem chave da IA" ? juce::String::fromUTF8("\nSem chave da IA (engrenagem): usei o plano OFFLINE simples.") : (how == "modo offline" ? juce::String::fromUTF8("\nModo offline ligado: usei o plano OFFLINE simples.") : juce::String::fromUTF8("\nA IA n\xc3\xa3o respondeu (") + juce::String(how) + juce::String::fromUTF8("): usei o plano OFFLINE simples.")));
+        const bool has = board.count() > 0; juce::String msg = juce::String::fromUTF8("Timbre: ") + juce::String(plan.name) + "\n" + chain + "\n\n" + juce::String(plan.notes) + why;
+        if (has) msg += juce::String::fromUTF8("\n\nA cadeia atual ser\xc3\xa1 substitu\xc3\xad" "da. Voc\xc3\xaa poder\xc3\xa1 DESFAZER pela engrenagem do LEARN TONE; um snapshot aceso ser\xc3\xa1 desligado (n\xc3\xa3o \xc3\xa9 alterado).");
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle(juce::String::fromUTF8("Aplicar o timbre criado?")).withMessage(msg).withButton("Aplicar").withButton("Cancelar").withAssociatedComponent(hk.dialogParent ? hk.dialogParent() : nullptr),
+            [this, plan](int r) { if (r != 1) { hk.flash("TIMBRE NAO APLICADO (nada foi alterado)", 3000); return; }
+                const auto prev = pb::saveState(board)->toString(); const auto g0 = board.inGainDb.load(), o0 = board.outGainDb.load(); hk.chainReplaced(); const auto rep = pb::lt::applyPlan(board, plan, 6);
+                undoState = prev; undoIn = g0; undoOut = o0; lastPlanNotes = plan.notes; hk.flash(juce::String::fromUTF8("TIMBRE APLICADO: ") + juce::String(rep.summary()), 6000); hk.repaint(); });
+    }
+    void undoPlan() {
+        if (undoState.isEmpty()) return; auto x = juce::parseXML(undoState); if (!x) return; hk.chainReplaced(); pb::loadState(board, *x); board.inGainDb.store(undoIn); board.outGainDb.store(undoOut); undoState.clear(); hk.flash(juce::String::fromUTF8("TIMBRE ANTERIOR RESTAURADO"), 3500); hk.repaint();
+    }
+    void gearMenu() {
+        juce::PopupMenu m; const bool env = std::getenv("ANTHROPIC_API_KEY") != nullptr && std::strlen(std::getenv("ANTHROPIC_API_KEY")) > 0;
+        m.addSectionHeader(juce::String::fromUTF8("LEARN TONE")); m.addItem(1, juce::String::fromUTF8("Chave da API da IA...") + (cfg.apiKey.empty() ? "" : juce::String::fromUTF8("  (configurada)")));
+        m.addItem(2, "Remover a chave guardada", !cfg.apiKey.empty() && !env); m.addItem(3, juce::String::fromUTF8("Modelo da IA: ") + juce::String(cfg.model) + "...");
+        m.addItem(4, juce::String::fromUTF8("Modo offline (n\xc3\xa3o usar a IA)"), true, offlineOnly); m.addSeparator(); m.addItem(5, juce::String::fromUTF8("Desfazer o \xc3\xbaltimo timbre criado"), hasUndo());
+        m.addItem(6, juce::String::fromUTF8("Privacidade: o que \xc3\xa9 enviado")); m.addItem(7, juce::String::fromUTF8("Prote\xc3\xa7\xc3\xa3o contra microfonia"), true, board.guard.enabled.load());
+        m.showMenuAsync(juce::PopupMenu::Options(), [this](int id) {
+            if (id == 1) askKey(); else if (id == 2) { cfg.apiKey.clear(); saveSettings(); hk.flash("CHAVE REMOVIDA", 2500); } else if (id == 3) askModel(); else if (id == 4) { offlineOnly = !offlineOnly; saveSettings(); hk.flash(offlineOnly ? "MODO OFFLINE LIGADO" : "MODO OFFLINE DESLIGADO", 2500); }
+            else if (id == 5) undoPlan(); else if (id == 6) privacy(); else if (id == 7) { board.guard.enabled = !board.guard.enabled.load(); if (!board.guard.enabled.load()) board.guard.reset(); hk.flash(board.guard.enabled.load() ? juce::String::fromUTF8("PROTE\xc3\x87\xc3\x83O CONTRA MICROFONIA LIGADA") : juce::String::fromUTF8("PROTE\xc3\x87\xc3\x83O CONTRA MICROFONIA DESLIGADA"), 3000); } });
+    }
+    void askKey() {
+        auto* aw = new juce::AlertWindow(juce::String::fromUTF8("Chave da API da IA"), juce::String::fromUTF8("Cole a sua chave da API da Anthropic. Ela fica guardada s\xc3\xb3 neste computador (arquivo da pasta de dados do app, nunca no reposit\xc3\xb3rio) e s\xc3\xb3 \xc3\xa9 enviada \xc3\xa0 API da Anthropic."), juce::MessageBoxIconType::QuestionIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
+        aw->addTextEditor("key", "", "Chave", true); aw->addButton("Salvar", 1); aw->addButton("Cancelar", 0);
+        aw->enterModalState(true, juce::ModalCallbackFunction::create([this, aw](int r) { if (r == 1) { const auto k = aw->getTextEditorContents("key").trim(); if (k.isNotEmpty()) { cfg.apiKey = k.toStdString(); saveSettings(); hk.flash("CHAVE GUARDADA NESTE COMPUTADOR", 3000); } } delete aw; }), false);
+    }
+    void askModel() {
+        auto* aw = new juce::AlertWindow("Modelo da IA", juce::String::fromUTF8("Identificador do modelo usado no LEARN TONE:"), juce::MessageBoxIconType::QuestionIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
+        aw->addTextEditor("m", juce::String(cfg.model), "Modelo"); aw->addButton("Salvar", 1); aw->addButton("Cancelar", 0);
+        aw->enterModalState(true, juce::ModalCallbackFunction::create([this, aw](int r) { if (r == 1) { const auto k = aw->getTextEditorContents("m").trim(); if (k.isNotEmpty()) { cfg.model = k.toStdString(); saveSettings(); hk.flash("MODELO: " + k, 3000); } } delete aw; }), false);
+    }
+    void privacy() {
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::InfoIcon).withTitle("Privacidade do LEARN TONE").withMessage(juce::String::fromUTF8(
+            "A an\xc3\xa1lise do \xc3\xa1udio \xc3\xa9 feita no seu computador. O arquivo de \xc3\xa1udio NUNCA sai da m\xc3\xa1quina.\n\n"
+            "Com a IA ligada, s\xc3\xb3 \xc3\xa9 enviado \xc3\xa0 API da Anthropic: o texto que voc\xc3\xaa escreveu, ~25 n\xc3\xbameros medidos (n\xc3\xadvel, bandas de frequ\xc3\xaancia, din\xc3\xa2mica...) e a lista dos efeitos deste app.\n\n"
+            "A chave da API fica em arquivo local sem criptografia (acesso s\xc3\xb3 do seu usu\xc3\xa1rio); voc\xc3\xaa pode remov\xc3\xa1-la aqui. Sem chave, ou no modo offline, nada \xc3\xa9 enviado.")).withButton("OK").withAssociatedComponent(hk.dialogParent ? hk.dialogParent() : nullptr), [](int) {});
+    }
+    pb::lt::LlmConfig cfgNow() const { auto c = cfg; if (c.apiKey.empty()) if (const char* e = std::getenv("ANTHROPIC_API_KEY")) c.apiKey = e; return c; }
+    juce::File settingsFile() const { return dir.getChildFile("learntone.json"); }
+    void loadSettings() { juce::var v; if (juce::JSON::parse(settingsFile().loadFileAsString(), v).wasOk() && v.isObject()) { cfg.apiKey = v.getProperty("apiKey", "").toString().toStdString(); const auto m = v.getProperty("model", "").toString(); if (m.isNotEmpty()) cfg.model = m.toStdString(); offlineOnly = (bool) v.getProperty("offline", false); } }
+    void saveSettings() { juce::DynamicObject::Ptr o = new juce::DynamicObject(); o->setProperty("apiKey", juce::String(cfg.apiKey)); o->setProperty("model", juce::String(cfg.model)); o->setProperty("offline", offlineOnly);
+        const auto f = settingsFile(); f.replaceWithText(juce::JSON::toString(juce::var(o.get()), true)); std::error_code ec; std::filesystem::permissions(f.getFullPathName().toStdString(), std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, std::filesystem::perm_options::replace, ec); }
+
+    pb::Board& board; juce::File dir; Hooks hk; std::shared_ptr<std::atomic<bool>> alive;
+    float mIn = 0.f, mOut = 0.f, mOutLv = 0.f, mOutRv = 0.f; int clipIn = 0, clipOut = 0; int knob = -1; float knobStartDb = 0.f; int knobStartY = 0; bool barDrag = false, tripShown = false;
+    std::array<float, 110> liveHist{}; float histAcc = 0.f; int histN = 0; bool wasRec = false; int waitTake = 0; std::set<std::string> knownDry, knownWet;
+    juce::AudioFormatManager formats; std::unique_ptr<juce::FileChooser> chooser; juce::File refFile; pb::lt::Features feats; bool analysing = false, busy = false, offlineOnly = false;
+    pb::lt::LlmConfig cfg; juce::String undoState; float undoIn = 0.f, undoOut = 0.f;
+};
+
+} // namespace pbui

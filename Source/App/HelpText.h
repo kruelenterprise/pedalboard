@@ -26,7 +26,19 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 - As preferencias sao salvas sozinhas (a cada 10 s, ao mudar o dispositivo e ao fechar). Tem tambem o botao SALVAR PREFERENCIAS.
 - No rodape aparecem a taxa, o CPU e os dispositivos em uso (IN e OUT). As barras sob IN e OUT mostram o nivel do sinal: se a barra do IN nao mexe quando voce toca, o sinal nao esta chegando (confira o dispositivo, o canal e a permissao do microfone no macOS).
 - Desligue o Direct Monitor da interface, senao voce escuta a guitarra limpa por fora do app.
-- O botao grande do rodape e o volume de saida: arraste para cima ou para baixo; duplo clique volta a 0 dB.
+- INPUT (esquerda, no alto) e OUTPUT (direita, no alto): knob de ganho de entrada e de volume de saida, de -24 a +24 dB (arraste; duplo clique volta a 0 dB), cada um com medidor. Medidor vermelho = estourando: abaixe.
+- SEM PEDAIS o som passa LIMPO (ganho 0 dB, sem processamento nenhum).
+- SO MICROFONIA / SEM SOM? Olhe o rodape: IN deve ser a interface da guitarra/baixo. Se IN for o microfone do computador e a saida for uma caixa, o microfone capta a caixa e ocorre microfonia. Em SETUP escolha a interface, ou use fones. O app detecta um tom forte e constante na entrada e SILENCIA a saida (MUTE no OUTPUT); clique no knob OUTPUT para liberar. A protecao se liga/desliga na engrenagem do LEARN TONE (um tom puro sustentado e alto tambem a dispara).
+
+4b) GRAVADOR (RECORDER)
+- REC grava a ENTRADA (DRY, ja com o ganho do INPUT) e a SAIDA final (WET) da cadeia, ate 10 minutos. Clique REC de novo ou STOP para parar: o take e salvo no disco (nao se perde ao fechar o app).
+- PLAY toca o take: no modo DRY (padrao) o take ENTRA na cadeia, entao voce ouve o timbre atual com a gravacao e pode girar os pedais enquanto toca (reamp); no modo WET toca como foi gravado. Escolha no icone da pasta. PAUSE, STOP e LOOP funcionam como esperado; clique na onda ou arraste a barra para ir a outro ponto.
+- Pasta: escolher take, importar WAV, exportar DRY/WET (WAV 24 bits), modo de reproducao. Lixeira: apaga o take selecionado, SO depois de confirmar.
+
+4c) LEARN TONE (timbre a partir de uma referencia)
+- Clique em Upload e escolha uma musica/audio (MP3, WAV, FLAC, AIFF). A analise e feita no seu computador. Escreva no campo o timbre que voce quer (ex.: guitarra limpa estilo Pink Floyd, com reverb) e clique ANALISAR E CRIAR.
+- Com a chave da IA (engrenagem) a IA monta a cadeia usando SO os efeitos e parametros deste app, limitados as faixas de cada controle. Sem chave (ou em modo offline) usa um plano offline simples por palavras-chave e medidas. Antes de aplicar, mostra o resultado e pergunta; a cadeia anterior pode ser recuperada em engrenagem > Desfazer.
+- So saem do computador: o seu texto, cerca de 25 numeros medidos e a lista de efeitos. O audio NUNCA e enviado. Ele descreve a musica inteira (nao so a guitarra): e uma orientacao, nao um clone do timbre.
 
 5) SUSTAIN: COMO FUNCIONA
 O SUSTAIN e um compressor mais um motor de sustain. Os tres botoes de modo sao LIGA/DESLIGA (um de cada vez; apertar o que esta aceso desliga o sustain e fica so o compressor):

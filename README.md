@@ -42,3 +42,21 @@ Limite atual: 6 pedais na cadeia.
 - Anel do botão de volume de saída acompanha o giro. Liga/desliga **só no pedal de pé** (círculo). Ícones PNG próprios: `docs/ICONES.md`.
 - **Menu ? AJUDA** (explica o app e o SUSTAIN). Preferências salvas sozinhas.
 - SUSTAIN ganhou o modo **INFINITE SUSTAIN** (padrão, sem pedal).
+
+## Atualização (01/12): INPUT/OUTPUT, microfonia, RECORDER e LEARN TONE
+Arte nova (faixa superior `INPUT | RECORDER | LEARN TONE | OUTPUT`), usada nas duas páginas.
+
+**"Só microfonia / sem som" — o que foi encontrado e feito**
+- O caminho sem pedais já era passagem direta; agora há teste: sem pedais a saída é **idêntica** à entrada (48 000 amostras, ganhos em 0 dB).
+- Na captura de tela que você enviou, a entrada era o **microfone embutido do MacBook** e a saída a interface USB. É a causa mais provável (o microfone capta a caixa). Não consegui reproduzir isso aqui (não há áudio real no ambiente): é uma hipótese pela captura, não uma certeza. O app agora avisa quando a entrada é o microfone do computador.
+- **Proteção contra microfonia** (`Source/Board/Guard.h`): se a entrada ficar forte (> −12 dBFS), com forma de onda de seno (fator de crista < 1,8) e nível constante por ~2 s, a saída é silenciada com rampa (MUTE no OUTPUT) e só volta quando você clica no knob OUTPUT. Medido: seno de 1,2 kHz a −6 dBFS dispara aos 2,0 s; nota de guitarra com decaimento, ruído forte e acorde de 6 notas distorcido e sustentado **não** disparam. Limite: um tom puro, alto e constante (gerador de tom, vogal muito estável) também dispara; dá para desligar na engrenagem do LEARN TONE. Não medi voz real nem guitarra real.
+
+**INPUT / OUTPUT:** knobs de −24 a +24 dB (arraste; duplo clique = 0 dB) com medidores L/R e indicador de clip. Tooltip em todos os controles.
+
+**RECORDER** (reusa o gravador do PRISM/AETHER): REC grava a entrada (DRY) e a saída final (WET) juntas, até 10 min; PLAY toca o DRY **pela cadeia** (reamp) ou o WET como gravado; PAUSE/STOP/LOOP; onda e barra clicáveis; pasta = escolher/importar WAV/exportar DRY e WET (24 bits)/modo; lixeira apaga com confirmação. Takes ficam em `…/PEDALBOARD/recorder` e sobrevivem ao app. Testado em `test_guard`: gravar 1 s, tocar com ruído na entrada → 99,8 % da energia é o take. Não testado: gravação com dispositivo de áudio real, takes longos, Mac.
+
+**LEARN TONE:** (1) análise **local** do áudio (MP3/WAV/FLAC/AIFF, trecho do meio de até 120 s): nível, crista, bandas por oitava, centroide, rolloff, planura, largura estéreo, saturação e ambiência (estimativas grosseiras); (2) com a sua chave da API a IA monta a cadeia **só com efeitos e parâmetros que existem no app** (cada valor é limitado à faixa do controle, no máximo 6 pedais, ids desconhecidos são ignorados e listados); (3) sem chave, ou em modo offline, um plano simples por palavras-chave + medidas; (4) antes de aplicar o app mostra o plano e pergunta; a cadeia anterior volta em engrenagem → Desfazer; um snapshot aceso é desligado (não alterado).
+- **Privacidade:** o arquivo de áudio nunca sai do computador. Com IA ligada saem só o texto do pedido, ~25 números e a lista de efeitos. A chave fica em `…/PEDALBOARD/learntone.json` (texto simples, permissão só do dono; ou variável `ANTHROPIC_API_KEY`), nunca no repositório.
+- **Testado:** decodificação real de WAV/AIFF/FLAC/MP3 (`PEDAL BOARD --selftest-audio --mp3=arquivo.mp3`), análise (escuro × claro, estéreo, silêncio, NaN), prompt, leitura/validação/aplicação do JSON com respostas prontas (valor fora da faixa, efeito inexistente, parâmetro inexistente, choice por nome, excesso de pedais), plano offline (todos os ids válidos). **NÃO testado: a chamada real à API** (sem chave nem rede aqui; o código HTTP usa `juce::URL`, que no Linux deste ambiente está sem libcurl) — a primeira chamada real será no seu Mac. A qualidade musical do timbre gerado pela IA também não foi medida; a análise descreve a música inteira, não isola a guitarra.
+
+Testes: `test_board`, `test_guard` (caminho limpo, microfonia, gravador), `test_learntone`.
