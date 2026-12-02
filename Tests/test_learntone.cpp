@@ -61,6 +61,13 @@ int main() {
           if (gi < 2) { for (int i = 0; i < Board::kSlots; ++i) if (auto* q = b.pedal(i)) if (std::string(q->id()) == "valve") gains[gi] = q->get("gain"); ++gi; } }
       std::printf("ganho do VALVE: limpo %.1f x metal %.1f\n", gains[0], gains[1]); CHECK(gains[1] > gains[0] + 10.f);
       auto pm = heuristicPlan(nullptr, "metal"); bool gate = false; for (auto& pp : pm.chain) gate = gate || pp.effect == "gate"; CHECK(gate); }                // alto ganho ganha gate
+    // 5b) ajuste automatico: o MORPH-EQ aproxima o balanco espectral da referencia (medido rodando a cadeia de verdade)
+    { auto dark = noiseFiltered(8.0, 400.0, 6.0, 5), bright = noiseFiltered(8.0, 7000.0, 1.0, 6);
+      for (int c = 0; c < 2; ++c) { auto& refs = c == 0 ? dark : bright; auto fr = analyse(refs.data(), nullptr, refs.size(), FS); auto plan = heuristicPlan(&fr, "guitarra limpa"); auto rep = autoFit(plan, fr, FS, 6);
+          std::printf("auto-ajuste (referencia %s): %s | erro %.2f -> %.2f dB | ganhos EQ %.1f %.1f %.1f %.1f %.1f %.1f\n", c == 0 ? "escura" : "clara", rep.done ? "aplicado" : rep.note.c_str(), rep.errBefore, rep.errAfter, rep.gains[0], rep.gains[1], rep.gains[2], rep.gains[3], rep.gains[4], rep.gains[5]);
+          CHECK(rep.done && rep.errAfter < 0.6 * rep.errBefore); bool eqIn = false; for (auto& pp : plan.chain) eqIn = eqIn || (pp.effect == "equalizer" && !pp.params.empty()); CHECK(eqIn);
+          Board b; b.prepare(FS, 256); auto ap = applyPlan(b, plan, 6); CHECK(ap.unknownParams == 0 && ap.unknownEffects == 0); }
+      std::vector<float> z((size_t) (FS * 3)); Features none; Plan p2 = heuristicPlan(nullptr, "limpo"); CHECK(!autoFit(p2, none, FS).done); }
     // 6) cliente: sem chave nao chama a rede
     { std::string out, err; LlmConfig c; CHECK(!anthropicComplete(c, "s", "u", out, err) && err.find("chave") != std::string::npos); }
     std::printf(fails ? "%d falha(s)\n" : "learntone: todos os testes passaram\n", fails);

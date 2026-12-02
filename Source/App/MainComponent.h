@@ -293,6 +293,7 @@ public:
     void slotsForTest(int n, int fill) { nSlotsUi = n; int k = 0; for (auto& e : pb::effects()) { if (k >= fill) break; board.insert(k == 0 ? 0 : (k == 1 ? n - 1 : 3), e.make()); ++k; } }
     void insertForTest(const juce::String& id, int slot) { if (auto* e = pb::findEffect(id)) board.insert(slot, e->make()); }
     void openEditorForTest(int slot) { openEditor(slot); }
+    void referenceForTest(const juce::File& f) { if (strip) { strip->setReferenceSync(f); } }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
 
 private:

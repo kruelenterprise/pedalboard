@@ -69,7 +69,7 @@ public:
         if (knob >= 0) { knob = -1; return true; } if (barDrag) { barDrag = false; return true; }
         for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) { recButton(i); return true; }
         if (kRecFolder.contains(p)) { folderMenu(); return true; } if (kRecTrash.contains(p)) { deleteTake(); return true; }
-        if (kLtUpload.contains(p)) { chooseReference(); return true; } if (kLtGo.contains(p)) { analyseAndCreate(); return true; } if (kLtGear.contains(p)) { gearMenu(); return true; }
+        if (R(1134.f, 160.f, 24.f, 24.f).contains(p) && refFile != juce::File() && !busy) { clearReference(); return true; } if (kLtUpload.contains(p)) { chooseReference(); return true; } if (kLtGo.contains(p)) { analyseAndCreate(); return true; } if (kLtGear.contains(p)) { gearMenu(); return true; }
         return false;
     }
     bool wantsPoint(juce::Point<float> p) const { return kInKnob.expanded(8).contains(p) || kOutKnob.expanded(8).contains(p) || kRecPanel.contains(p) || kLtPanel.contains(p); }
@@ -87,6 +87,7 @@ public:
         if (kRecTrash.contains(p)) return juce::String::fromUTF8("Apagar o take selecionado (pede confirma\xc3\xa7\xc3\xa3o).");
         if (kRecTime.contains(p)) return juce::String::fromUTF8("Tempo atual / dura\xc3\xa7\xc3\xa3o m\xc3\xa1xima da grava\xc3\xa7\xc3\xa3o (10 min).");
         if (kLtRequest.contains(p)) return juce::String::fromUTF8("Escreva o timbre que voc\xc3\xaa quer (instrumento, estilo, ambiente). Enter = ANALISAR E CRIAR.");
+        if (R(1134.f, 160.f, 24.f, 24.f).contains(p) && refFile != juce::File()) return juce::String::fromUTF8("Remover o \xc3\xa1udio de refer\xc3\xaancia (o LEARN TONE volta a usar s\xc3\xb3 o texto do pedido).");
         if (kLtUpload.contains(p)) return juce::String::fromUTF8("Envie a m\xc3\xbasica/\xc3\xa1udio de refer\xc3\xaancia (MP3, WAV, FLAC, AIFF). A an\xc3\xa1lise \xc3\xa9 feita no seu computador; o \xc3\xa1udio nunca \xc3\xa9 enviado.");
         if (kLtGo.contains(p)) return juce::String::fromUTF8("ANALISAR E CRIAR: mede a refer\xc3\xaancia e monta a cadeia do timbre pedido (com IA se houver chave; sen\xc3\xa3o, plano offline). Voc\xc3\xaa pode DESFAZER pela engrenagem.");
         if (kLtGear.contains(p)) return juce::String::fromUTF8("Ajustes do LEARN TONE: chave da IA, modelo, modo offline, desfazer o \xc3\xbaltimo timbre e privacidade.");
@@ -201,13 +202,16 @@ private:
     }
 
     // ---- LEARN TONE
+    static constexpr float kClearX = 1134.f;
     void paintLearn(juce::Graphics& g) {
-        hk.cover(g, R(944.f, 162.f, 214.f, 50.f)); g.setColour(pbui::text); g.setFont(juce::FontOptions(14.5f)); const bool have = refFile != juce::File();
-        g.drawFittedText(have ? refFile.getFileName() : juce::String::fromUTF8("Upload da M\xc3\xbasica / \xc3\x81udio"), juce::Rectangle<float>(944.f, 164.f, 214.f, 22.f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(11.5f)); g.drawText(analysing ? juce::String::fromUTF8("analisando o \xc3\xa1udio...") : (feats.valid ? juce::String((int) feats.seconds) + juce::String::fromUTF8(" s analisados \xe2\x80\xa2 pronto") : juce::String::fromUTF8("MP3 \xe2\x80\xa2 WAV \xe2\x80\xa2 FLAC \xe2\x80\xa2 AIFF")), R(944.f, 190.f, 214.f, 18.f), juce::Justification::centred);
+        g.setColour(juce::Colour(0xff0c0d0e)); g.fillRoundedRectangle(R(944.f, 160.f, 216.f, 54.f), 10.f); g.setColour(pbui::text); g.setFont(juce::FontOptions(14.5f)); const bool have = refFile != juce::File();
+        g.drawFittedText(have ? refFile.getFileName() : juce::String::fromUTF8("Upload da M\xc3\xbasica / \xc3\x81udio"), juce::Rectangle<float>(950.f, 164.f, 180.f, 22.f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(11.5f)); g.drawText(analysing ? juce::String::fromUTF8("analisando o \xc3\xa1udio...") : (feats.valid ? juce::String((int) feats.seconds) + juce::String::fromUTF8(" s analisados \xe2\x80\xa2 pronto") : juce::String::fromUTF8("MP3 \xe2\x80\xa2 WAV \xe2\x80\xa2 FLAC \xe2\x80\xa2 AIFF")), R(950.f, 190.f, 204.f, 18.f), juce::Justification::centred);
+        if (have && !busy) { const R x(1134.f, 160.f, 24.f, 24.f); g.setColour(juce::Colour(0xff2a2c2f)); g.fillEllipse(x.reduced(2.f)); g.setColour(pbui::text); g.drawLine(x.getX() + 8.f, x.getY() + 8.f, x.getRight() - 8.f, x.getBottom() - 8.f, 1.8f); g.drawLine(x.getRight() - 8.f, x.getY() + 8.f, x.getX() + 8.f, x.getBottom() - 8.f, 1.8f); }
         hk.cover(g, R(request.getX() > 0 ? 940.f : 940.f, 130.f, 505.f, 24.f)); // o campo de texto (componente) fica por cima
         if (busy) { g.setColour(juce::Colour(0xe0201408)); g.fillRoundedRectangle(kLtGo, 12.f); g.setColour(pbui::orange); g.setFont(juce::FontOptions(15.f, juce::Font::bold)); g.drawText(juce::String::fromUTF8("CRIANDO O TIMBRE..."), kLtGo, juce::Justification::centred); }
     }
+    void clearReference() { if (analysing) return; refFile = juce::File(); feats = {}; hk.flash(juce::String::fromUTF8("\xc3\x81UDIO DE REFER\xc3\x8aNCIA REMOVIDO"), 2500); hk.repaint(); }
     void chooseReference() {
         if (busy) return; chooser = std::make_unique<juce::FileChooser>(juce::String::fromUTF8("Escolha a m\xc3\xbasica ou \xc3\xa1udio de refer\xc3\xaancia"), juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.mp3;*.wav;*.flac;*.aif;*.aiff;*.aifc;*.ogg", true);
         chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) { const auto f = fc.getResult(); if (f == juce::File()) return; setReference(f); });
@@ -218,6 +222,7 @@ public:
         std::thread([this, a, fm, path] { std::string err; auto ft = loadAndAnalyse(*fm, juce::File(path), err); juce::MessageManager::callAsync([this, a, ft, err] { if (!*a) return; analysing = false; feats = ft;
             if (!ft.valid) { refFile = juce::File(); hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL ANALISAR: ") + juce::String(err), 7000); } else hk.flash(juce::String::fromUTF8("REFER\xc3\x8aNCIA ANALISADA NO SEU COMPUTADOR (") + juce::String((int) ft.seconds) + " s). " + juce::String::fromUTF8("Agora descreva o timbre e clique ANALISAR E CRIAR."), 5000); hk.repaint(); }); }).detach();
     }
+    void setReferenceSync(const juce::File& f) { std::string err; refFile = f; feats = loadAndAnalyse(formats, f, err); if (!feats.valid) refFile = juce::File(); }   // so para a captura de tela de teste
     // Decodifica no maximo o trecho do meio de 120 s (nao carrega a musica inteira) e mede. Sem rede.
     static pb::lt::Features loadAndAnalyse(juce::AudioFormatManager& fm, const juce::File& f, std::string& err) {
         std::unique_ptr<juce::AudioFormatReader> rd(fm.createReaderFor(f)); if (!rd) { err = "formato nao suportado (use MP3, WAV, FLAC ou AIFF)"; return {}; }
@@ -230,23 +235,25 @@ private:
     void analyseAndCreate() {
         if (busy || analysing) { hk.flash(juce::String::fromUTF8("AGUARDE: an\xc3\xa1lise em andamento"), 2000); return; }
         const std::string req = request.getText().trim().toStdString(); if (!feats.valid && req.empty()) { hk.flash(juce::String::fromUTF8("ENVIE UMA M\xc3\x9aSICA OU ESCREVA O TIMBRE QUE VOC\xc3\x8a QUER"), 4500); return; }
-        busy = true; hk.repaint(); auto a = alive; const auto f = feats; const bool haveF = feats.valid; const auto cfg = cfgNow(); const bool useAi = !cfg.apiKey.empty() && !offlineOnly;
-        std::thread([this, a, f, haveF, req, cfg, useAi] {
+        busy = true; hk.repaint(); auto a = alive; const auto f = feats; const bool haveF = feats.valid; const auto cfg = cfgNow(); const bool useAi = !cfg.apiKey.empty() && !offlineOnly; const double sr = board.getSampleRate() > 0 ? board.getSampleRate() : 48000.0;
+        std::thread([this, a, f, haveF, req, cfg, useAi, sr] {
             pb::lt::Plan plan; std::string how, err;
             if (useAi) { std::string out; if (pb::lt::anthropicComplete(cfg, pb::lt::systemPrompt(), pb::lt::userPrompt(haveF ? &f : nullptr, req), out, err) && pb::lt::parsePlan(out, plan, err)) { plan.source = "IA (" + cfg.model + ")"; how = "ia"; } else how = "falhou: " + err; }
             if (how != "ia") { plan = pb::lt::heuristicPlan(haveF ? &f : nullptr, req); if (!useAi) how = cfg.apiKey.empty() ? "sem chave da IA" : "modo offline"; }
-            juce::MessageManager::callAsync([this, a, plan, how] { if (!*a) return; busy = false; offerPlan(plan, how); hk.repaint(); }); }).detach();
+            std::string fitNote; if (haveF && !plan.chain.empty()) { const auto fr = pb::lt::autoFit(plan, f, sr, 6); fitNote = fr.note; }
+            juce::MessageManager::callAsync([this, a, plan, how, fitNote] { if (!*a) return; busy = false; offerPlan(plan, how, fitNote); hk.repaint(); }); }).detach();
     }
-    void offerPlan(const pb::lt::Plan& plan, const std::string& how) {
+    void offerPlan(const pb::lt::Plan& plan, const std::string& how, const std::string& fitNote) {
         if (plan.chain.empty()) { hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL MONTAR O TIMBRE (plano vazio)"), 6000); return; }
         juce::String chain; for (auto& p : plan.chain) chain += (chain.isEmpty() ? "" : " > ") + juce::String(p.effect).toUpperCase();
         const bool aiOk = how == "ia"; juce::String why = aiOk ? juce::String() : (how == "sem chave da IA" ? juce::String::fromUTF8("\nSem chave da IA (engrenagem): usei o plano OFFLINE simples.") : (how == "modo offline" ? juce::String::fromUTF8("\nModo offline ligado: usei o plano OFFLINE simples.") : juce::String::fromUTF8("\nA IA n\xc3\xa3o respondeu (") + juce::String(how) + juce::String::fromUTF8("): usei o plano OFFLINE simples.")));
-        const bool has = board.count() > 0; juce::String msg = juce::String::fromUTF8("Timbre: ") + juce::String(plan.name) + "\n" + chain + "\n\n" + juce::String(plan.notes) + why;
+        const auto doApply = [this, plan, fitNote]() { const auto prev = pb::saveState(board)->toString(); const auto g0 = board.inGainDb.load(), o0 = board.outGainDb.load(); hk.chainReplaced(); const auto rep = pb::lt::applyPlan(board, plan, 6);
+            undoState = prev; undoIn = g0; undoOut = o0; lastPlanNotes = plan.notes; hk.flash(juce::String::fromUTF8("TIMBRE APLICADO: ") + juce::String(rep.summary()) + (fitNote.empty() ? juce::String() : " | " + juce::String(fitNote)) + juce::String::fromUTF8(" | engrenagem > Desfazer volta ao anterior"), 12000); hk.repaint(); };
+        if (!askBeforeApply) { doApply(); return; }
+        const bool has = board.count() > 0; juce::String msg = juce::String::fromUTF8("Timbre: ") + juce::String(plan.name) + "\n" + chain + "\n\n" + juce::String(plan.notes) + (fitNote.empty() ? juce::String() : "\n\n" + juce::String(fitNote)) + why;
         if (has) msg += juce::String::fromUTF8("\n\nA cadeia atual ser\xc3\xa1 substitu\xc3\xad" "da. Voc\xc3\xaa poder\xc3\xa1 DESFAZER pela engrenagem do LEARN TONE; um snapshot aceso ser\xc3\xa1 desligado (n\xc3\xa3o \xc3\xa9 alterado).");
         juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle(juce::String::fromUTF8("Aplicar o timbre criado?")).withMessage(msg).withButton("Aplicar").withButton("Cancelar").withAssociatedComponent(hk.dialogParent ? hk.dialogParent() : nullptr),
-            [this, plan](int r) { if (r != 1) { hk.flash("TIMBRE NAO APLICADO (nada foi alterado)", 3000); return; }
-                const auto prev = pb::saveState(board)->toString(); const auto g0 = board.inGainDb.load(), o0 = board.outGainDb.load(); hk.chainReplaced(); const auto rep = pb::lt::applyPlan(board, plan, 6);
-                undoState = prev; undoIn = g0; undoOut = o0; lastPlanNotes = plan.notes; hk.flash(juce::String::fromUTF8("TIMBRE APLICADO: ") + juce::String(rep.summary()), 6000); hk.repaint(); });
+            [this, doApply](int r) { if (r != 1) { hk.flash("TIMBRE NAO APLICADO (nada foi alterado)", 3000); return; } doApply(); });
     }
     void undoPlan() {
         if (undoState.isEmpty()) return; auto x = juce::parseXML(undoState); if (!x) return; hk.chainReplaced(); pb::loadState(board, *x); board.inGainDb.store(undoIn); board.outGainDb.store(undoOut); undoState.clear(); hk.flash(juce::String::fromUTF8("TIMBRE ANTERIOR RESTAURADO"), 3500); hk.repaint();
@@ -255,11 +262,11 @@ private:
         juce::PopupMenu m; const bool env = std::getenv("ANTHROPIC_API_KEY") != nullptr && std::strlen(std::getenv("ANTHROPIC_API_KEY")) > 0;
         m.addSectionHeader(juce::String::fromUTF8("LEARN TONE")); m.addItem(1, juce::String::fromUTF8("Chave da API da IA...") + (cfg.apiKey.empty() ? "" : juce::String::fromUTF8("  (configurada)")));
         m.addItem(2, "Remover a chave guardada", !cfg.apiKey.empty() && !env); m.addItem(3, juce::String::fromUTF8("Modelo da IA: ") + juce::String(cfg.model) + "...");
-        m.addItem(4, juce::String::fromUTF8("Modo offline (n\xc3\xa3o usar a IA)"), true, offlineOnly); m.addSeparator(); m.addItem(5, juce::String::fromUTF8("Desfazer o \xc3\xbaltimo timbre criado"), hasUndo());
+        m.addItem(4, juce::String::fromUTF8("Modo offline (n\xc3\xa3o usar a IA)"), true, offlineOnly); m.addSeparator(); m.addItem(8, juce::String::fromUTF8("Remover o \xc3\xa1udio de refer\xc3\xaancia"), refFile != juce::File() && !busy); m.addItem(9, juce::String::fromUTF8("Perguntar antes de aplicar o timbre"), true, askBeforeApply); m.addItem(5, juce::String::fromUTF8("Desfazer o \xc3\xbaltimo timbre criado"), hasUndo());
         m.addItem(6, juce::String::fromUTF8("Privacidade: o que \xc3\xa9 enviado")); m.addItem(7, juce::String::fromUTF8("Prote\xc3\xa7\xc3\xa3o contra microfonia"), true, board.guard.enabled.load());
         m.showMenuAsync(juce::PopupMenu::Options(), [this](int id) {
             if (id == 1) askKey(); else if (id == 2) { cfg.apiKey.clear(); saveSettings(); hk.flash("CHAVE REMOVIDA", 2500); } else if (id == 3) askModel(); else if (id == 4) { offlineOnly = !offlineOnly; saveSettings(); hk.flash(offlineOnly ? "MODO OFFLINE LIGADO" : "MODO OFFLINE DESLIGADO", 2500); }
-            else if (id == 5) undoPlan(); else if (id == 6) privacy(); else if (id == 7) { board.guard.enabled = !board.guard.enabled.load(); if (!board.guard.enabled.load()) board.guard.reset(); hk.flash(board.guard.enabled.load() ? juce::String::fromUTF8("PROTE\xc3\x87\xc3\x83O CONTRA MICROFONIA LIGADA") : juce::String::fromUTF8("PROTE\xc3\x87\xc3\x83O CONTRA MICROFONIA DESLIGADA"), 3000); } });
+            else if (id == 5) undoPlan(); else if (id == 8) clearReference(); else if (id == 9) { askBeforeApply = !askBeforeApply; saveSettings(); hk.flash(askBeforeApply ? "VAI PERGUNTAR ANTES DE APLICAR" : "APLICA DIRETO (com DESFAZER na engrenagem)", 3500); } else if (id == 6) privacy(); else if (id == 7) { board.guard.enabled = !board.guard.enabled.load(); if (!board.guard.enabled.load()) board.guard.reset(); hk.flash(board.guard.enabled.load() ? juce::String::fromUTF8("PROTE\xc3\x87\xc3\x83O CONTRA MICROFONIA LIGADA") : juce::String::fromUTF8("PROTE\xc3\x87\xc3\x83O CONTRA MICROFONIA DESLIGADA"), 3000); } });
     }
     void askKey() {
         auto* aw = new juce::AlertWindow(juce::String::fromUTF8("Chave da API da IA"), juce::String::fromUTF8("Cole a sua chave da API da Anthropic. Ela fica guardada s\xc3\xb3 neste computador (arquivo da pasta de dados do app, nunca no reposit\xc3\xb3rio) e s\xc3\xb3 \xc3\xa9 enviada \xc3\xa0 API da Anthropic."), juce::MessageBoxIconType::QuestionIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
@@ -279,14 +286,14 @@ private:
     }
     pb::lt::LlmConfig cfgNow() const { auto c = cfg; if (c.apiKey.empty()) if (const char* e = std::getenv("ANTHROPIC_API_KEY")) c.apiKey = e; return c; }
     juce::File settingsFile() const { return dir.getChildFile("learntone.json"); }
-    void loadSettings() { juce::var v; if (juce::JSON::parse(settingsFile().loadFileAsString(), v).wasOk() && v.isObject()) { cfg.apiKey = v.getProperty("apiKey", "").toString().toStdString(); const auto m = v.getProperty("model", "").toString(); if (m.isNotEmpty()) cfg.model = m.toStdString(); offlineOnly = (bool) v.getProperty("offline", false); } }
-    void saveSettings() { juce::DynamicObject::Ptr o = new juce::DynamicObject(); o->setProperty("apiKey", juce::String(cfg.apiKey)); o->setProperty("model", juce::String(cfg.model)); o->setProperty("offline", offlineOnly);
+    void loadSettings() { juce::var v; if (juce::JSON::parse(settingsFile().loadFileAsString(), v).wasOk() && v.isObject()) { cfg.apiKey = v.getProperty("apiKey", "").toString().toStdString(); const auto m = v.getProperty("model", "").toString(); if (m.isNotEmpty()) cfg.model = m.toStdString(); offlineOnly = (bool) v.getProperty("offline", false); askBeforeApply = (bool) v.getProperty("ask", false); } }
+    void saveSettings() { juce::DynamicObject::Ptr o = new juce::DynamicObject(); o->setProperty("apiKey", juce::String(cfg.apiKey)); o->setProperty("model", juce::String(cfg.model)); o->setProperty("offline", offlineOnly); o->setProperty("ask", askBeforeApply);
         const auto f = settingsFile(); f.replaceWithText(juce::JSON::toString(juce::var(o.get()), true)); std::error_code ec; std::filesystem::permissions(f.getFullPathName().toStdString(), std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, std::filesystem::perm_options::replace, ec); }
 
     pb::Board& board; juce::File dir; Hooks hk; std::shared_ptr<std::atomic<bool>> alive;
     float mIn = 0.f, mOut = 0.f, mOutLv = 0.f, mOutRv = 0.f; int clipIn = 0, clipOut = 0; int knob = -1; float knobStartDb = 0.f; int knobStartY = 0; bool barDrag = false, tripShown = false;
     std::array<float, 110> liveHist{}; float histAcc = 0.f; int histN = 0; bool wasRec = false; int waitTake = 0; std::set<std::string> knownDry, knownWet;
-    juce::AudioFormatManager formats; std::unique_ptr<juce::FileChooser> chooser; juce::File refFile; pb::lt::Features feats; bool analysing = false, busy = false, offlineOnly = false;
+    juce::AudioFormatManager formats; std::unique_ptr<juce::FileChooser> chooser; juce::File refFile; pb::lt::Features feats; bool analysing = false, busy = false, offlineOnly = false, askBeforeApply = false;
     pb::lt::LlmConfig cfg; juce::String undoState; float undoIn = 0.f, undoOut = 0.f;
 };
 

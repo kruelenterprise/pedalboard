@@ -17,6 +17,7 @@
 #include <complex>
 #include <map>
 #include <optional>
+#include <random>
 #include <juce_core/juce_core.h>
 
 namespace pb::lt {
@@ -203,6 +204,53 @@ inline bool anthropicComplete(const LlmConfig& c, const std::string& system, con
     if (!parsed) { err = "resposta da API ilegivel"; return false; }
     const auto content = v.getProperty("content", juce::var()); std::string txt; for (int i = 0; i < content.size(); ++i) if (content[i].getProperty("type", "").toString() == "text") txt += content[i].getProperty("text", "").toString().toStdString();
     if (txt.empty()) { err = "a API nao devolveu texto"; return false; } out = txt; return true;
+}
+
+
+// ------------------------------------------------------------------------------------------------ 7) AJUSTE AUTOMATICO pelo espectro
+// Depois de montar a cadeia (IA ou offline), o app RODA a cadeia de verdade (uma copia, fora do audio) com um ruido rosa de teste e mede
+// a energia por oitava na saida; compara com a da referencia e ajusta as 6 bandas do MORPH-EQ (iterando 3 vezes) para aproximar o
+// BALANCO ESPECTRAL (graves/medios/agudos). So isso e ajustado de forma automatica: ganho/saturacao/ambiente vem do plano.
+// Limites: a referencia e uma mistura inteira (bateria, voz...), nao so a guitarra; o ruido rosa nao e uma guitarra; a correcao e limitada
+// a +-14 dB e aplicada com 80 % de forca para nao exagerar. Aproxima o brilho e o corpo; nao clona o timbre.
+struct FitReport { bool done = false; double errBefore = 0, errAfter = 0; std::string note; float gains[6] = {}; };
+
+inline std::vector<float> pinkNoise(size_t n, double rms, unsigned seed) {
+    std::mt19937 g(seed); std::normal_distribution<float> nd(0.f, 1.f); std::vector<float> v(n); double b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0; double e = 0;
+    for (auto& x : v) { const double w = nd(g); b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.96900 * b2 + w * 0.1538520; b3 = 0.86650 * b3 + w * 0.3104856; b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+        const double y = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926; x = (float) y; e += y * y; }
+    const float k = (float) (rms / std::sqrt(e / (double) n + 1e-12)); for (auto& x : v) x *= k; return v;
+}
+inline double bandError(const Features& a, const Features& b) {   // erro RMS (dB) entre os perfis por oitava, sem o nivel geral
+    double ma = 0, mb = 0; for (int i = 0; i < 9; ++i) { ma += a.bandDb[i]; mb += b.bandDb[i]; } ma /= 9; mb /= 9; double s = 0; for (int i = 0; i < 9; ++i) { const double d = (a.bandDb[i] - ma) - (b.bandDb[i] - mb); s += d * d; } return std::sqrt(s / 9);
+}
+// Garante um MORPH-EQ no plano (antes de reverb/modulacao, se houver espaco) e devolve o indice dele.
+inline int ensureEq(Plan& p, int maxPedals) {
+    for (size_t i = 0; i < p.chain.size(); ++i) if (p.chain[i].effect == "equalizer") return (int) i;
+    if ((int) p.chain.size() >= maxPedals) return -1; size_t at = p.chain.size();
+    for (size_t i = 0; i < p.chain.size(); ++i) if (p.chain[i].effect == "aether" || p.chain[i].effect == "prism") { at = i; break; }
+    PedalPlan e; e.effect = "equalizer"; p.chain.insert(p.chain.begin() + (long) at, e); return (int) at;
+}
+inline FitReport autoFit(Plan& plan, const Features& ref, double sr, int maxPedals = 6) {
+    FitReport rep; if (!ref.valid) { rep.note = "sem referencia analisada"; return rep; }
+    const int eqIdx = ensureEq(plan, maxPedals); if (eqIdx < 0) { rep.note = "sem espaco para o MORPH-EQ"; return rep; }
+    Board tmp; tmp.prepare(sr, 256); tmp.guard.enabled = false; applyPlan(tmp, plan, maxPedals);
+    Pedal* eq = nullptr; for (int i = 0; i < Board::kSlots; ++i) if (auto* q = tmp.pedal(i)) if (std::string(q->id()) == "equalizer") eq = q; if (!eq) { rep.note = "MORPH-EQ nao entrou na cadeia"; return rep; }
+    static const char* gid[6] = { "b1_gain", "b2_gain", "b3_gain", "b4_gain", "b5_gain", "b6_gain" }; static const double fc[6] = { 60, 200, 800, 2500, 6000, 12000 }, oc[9] = { 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
+    float g[6]; for (int k = 0; k < 6; ++k) g[k] = eq->get(gid[k]);
+    const size_t N = (size_t) (3.0 * sr); const auto in = pinkNoise(N, 0.05, 11);
+    auto measure = [&]() { std::vector<float> l = in, r = in; for (size_t at = 0; at + 256 <= N; at += 256) tmp.process(l.data() + at, r.data() + at, 256); return analyse(l.data(), r.data(), N, sr); };
+    Features out = measure(); if (!out.valid) { rep.note = "a cadeia nao produziu sinal de teste"; return rep; }
+    rep.errBefore = bandError(ref, out);
+    for (int it = 0; it < 3; ++it) {
+        double dm = 0; double d[9]; for (int i = 0; i < 9; ++i) { d[i] = ref.bandDb[i] - out.bandDb[i]; dm += d[i]; } dm /= 9; for (int i = 0; i < 9; ++i) d[i] -= dm;   // so o formato, sem o nivel
+        for (int k = 0; k < 6; ++k) { double x = 0; if (fc[k] <= oc[0]) x = d[0]; else if (fc[k] >= oc[8]) x = d[8]; else for (int i = 0; i < 8; ++i) if (fc[k] >= oc[i] && fc[k] <= oc[i + 1]) { const double t = std::log(fc[k] / oc[i]) / std::log(oc[i + 1] / oc[i]); x = d[i] * (1 - t) + d[i + 1] * t; }
+            g[k] = (float) std::clamp((double) g[k] + 0.8 * 0.6 * x, -14.0, 14.0); eq->set(gid[k], g[k]); }
+        out = measure(); if (!out.valid) break; }
+    rep.errAfter = bandError(ref, out);
+    if (rep.errAfter >= rep.errBefore) { rep.note = "o ajuste automatico nao melhorou o balanco espectral: mantive o plano original"; return rep; }   // nunca piora
+    auto& pp = plan.chain[(size_t) eqIdx]; for (int k = 0; k < 6; ++k) { rep.gains[k] = g[k]; bool set = false; for (auto& kv : pp.params) if (kv.first == gid[k]) { kv.second = juce::var((double) g[k]); set = true; } if (!set) pp.params.emplace_back(gid[k], juce::var((double) g[k])); }
+    rep.done = true; rep.note = "balanco espectral aproximado da referencia: erro " + std::to_string((int) std::lround(rep.errBefore * 10) / 10.0).substr(0, 4) + " dB -> " + std::to_string((int) std::lround(rep.errAfter * 10) / 10.0).substr(0, 4) + " dB (medido no ruido rosa de teste)"; return rep;
 }
 
 } // namespace pb::lt
