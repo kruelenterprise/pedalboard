@@ -135,7 +135,7 @@ public:
     }
     bool loadAppState(const juce::File& f) {
         auto x = juce::parseXML(f); if (!x || !x->hasTagName("PEDALBOARD_APP")) return false;
-        nSlotsUi = juce::jlimit(6, pb::Board::kSlots, x->getIntAttribute("slotsUi", 6)); loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 1))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1)); board.recOutDb.store((float) juce::jlimit(-24.0, 24.0, x->getDoubleAttribute("recSaidaDb", 0.0)));
+        nSlotsUi = juce::jlimit(6, pb::Board::kSlots, x->getIntAttribute("slotsUi", 6)); loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 1))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1)); board.recOutDb.store((float) juce::jlimit(-60.0, 12.0, x->getDoubleAttribute("recSaidaDb", 0.0)));
         if (auto* st = x->getChildByName("PEDALBOARD_STATE")) {   // a cadeia NAO volta sozinha: o pedal board abre vazio e o usuario chama um snapshot; so os ganhos voltam
             board.inGainDb.store((float) juce::jlimit(-24.0, 24.0, st->getDoubleAttribute("entradaDb", 0.0))); board.outGainDb.store((float) juce::jlimit(-24.0, 24.0, st->getDoubleAttribute("saidaDb", 0.0))); }
         for (auto* e : x->getChildWithTagNameIterator("SNAP")) { const int n = e->getIntAttribute("n", -1); if (n >= 0 && n < 6) snaps[(size_t) n] = e->getStringAttribute("estado"); }

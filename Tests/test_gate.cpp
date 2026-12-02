@@ -76,6 +76,21 @@ int main() {
       { auto t0 = mk(), t1 = mk(); t0->set("mode", 0); t1->set("mode", 0); t0->set("gain", 1); t1->set("gain", 1); t1->set("tight", 150.f); auto s = [&](double f) { std::vector<float> in((size_t) (FS * 2)); for (size_t i = 0; i < in.size(); ++i) in[i] = (float) (0.05 * std::sin(2 * M_PI * f * (double) i / FS)); return in; };
         double d40 = rmsDb(runP(*t0, s(40)), 1, 2) - rmsDb(runP(*t1, s(40)), 1, 2), d1k = rmsDb(runP(*t0, s(1000)), 1, 2) - rmsDb(runP(*t1, s(1000)), 1, 2); std::printf("TIGHT 150 Hz: atenuacao a 40 Hz = %.1f dB, a 1 kHz = %.1f dB\n", d40, d1k); CHECK(d40 > 15.0 && std::fabs(d1k) < 1.0); }
       { auto p = mk(); p->set("gate", (float) learnedDb); p->set("tight", 100.f); auto o = runP(*p, make(3.0, -50, true, 0.3, 3.0)); bool fin = true; for (auto x : o) fin = fin && std::isfinite(x) && std::fabs(x) <= 1.f; CHECK(fin); } }
+    // 9) o painel nativo do VALORIA nao pode desfazer o limiar aprendido (bug real: o painel regravava o valor antigo por cima)
+    { pb::ValoriaPedal p; p.prepare(FS, 256); valoria::PedalEngine panel; panel.gateDb.store(-90.f); float lp = -90.f, ld = -90.f;
+      p.set("gate", -82.f);                                                 // LEARN NOISE / painel GATE-TIGHT mudou por fora
+      { valoria::PedalEngine copy; copy.gateDb.store(-90.f); p.adoptFromEngine(copy); } std::printf("SEM sincronia, adopt do painel antigo: gate = %.0f dB (o bug: voltou a -90 = desligado)\n", p.get("gate")); CHECK(p.get("gate") == -90.f);
+      p.set("gate", -82.f); const bool refresh = p.syncGate(panel, lp, ld); p.adoptFromEngine(panel); std::printf("COM syncGate: gate = %.0f dB, painel reimporta = %d, knob do painel = %.0f\n", p.get("gate"), (int) refresh, panel.gateDb.load()); CHECK(p.get("gate") == -82.f && refresh && panel.gateDb.load() == -82.f);
+      panel.gateDb.store(-70.f); p.syncGate(panel, lp, ld); p.adoptFromEngine(panel); CHECK(p.get("gate") == -70.f);   // girou o knob do painel: vale
+      p.set("gate", -60.f); p.syncGate(panel, lp, ld); p.adoptFromEngine(panel); CHECK(p.get("gate") == -60.f && panel.gateDb.load() == -60.f); }
+    // 10) LEARN com ruido MUITO baixo (interface silenciosa): nunca vira -90 (= desligado)
+    { auto p = std::make_unique<pb::ValoriaPedal>(); p->prepare(FS, 256); p->set("quality", 0); p->set("gate_learn", 1.f); auto l = make(2.2, -100, false, 0, 1), r = l; for (size_t at = 0; at + 256 <= l.size(); at += 256) p->process(l.data() + at, r.data() + at, 256);
+      std::printf("LEARN com ruido a ~-100 dBFS: limiar = %.1f dB (resultado %d)\n", p->get("gate"), p->lastLearn.load()); CHECK(p->lastLearn.load() == 2 && p->get("gate") > -90.f); }
+    // 11) ataque da palhetada no VALORIA/FURY com o gate ligado: a energia dos primeiros 5 ms e dos 50 ms seguintes, comparada ao gate desligado
+    { auto mk = [&](bool gateOn) { auto p = std::make_unique<pb::ValoriaPedal>(); p->prepare(FS, 256); p->set("mode", 4); p->set("gain", 10); p->set("master", 10); p->set("quality", 0); p->set("gate_hum", 2); if (gateOn) p->set("gate", (float) learnedDb); return p; };
+      auto in = make(3.0, -50, true, 0.3, 3.0, 2.0); auto run = [&](pb::Pedal& p) { auto l = in, r = in; for (size_t at = 0; at + 256 <= l.size(); at += 256) p.process(l.data() + at, r.data() + at, 256); return l; };
+      auto off = mk(false), on = mk(true); auto a = run(*off), b = run(*on); auto en = [&](const std::vector<float>& v, double t0, double t1) { double s = 0; for (size_t i = (size_t) (t0 * FS); i < (size_t) (t1 * FS); ++i) s += (double) v[i] * v[i]; return s; };
+      const double r5 = en(b, 2.0, 2.005) / en(a, 2.0, 2.005), r50 = en(b, 2.005, 2.055) / en(a, 2.005, 2.055); std::printf("FURY, ataque com gate ligado / desligado: primeiros 5 ms = %.1f %% | 5-55 ms = %.1f %% da energia\n", 100 * r5, 100 * r50); CHECK(r5 > 0.6 && r50 > 0.95); }
     std::printf(fails ? "%d falha(s)\n" : "smart gate: todos os testes passaram\n", fails);
     return fails != 0;
 }

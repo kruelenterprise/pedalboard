@@ -70,7 +70,7 @@ public:
     // pela cadeia (reamp: ouve o timbre com o take) ou o WET como foi gravado. Nada de arquivo no callback de audio.
     enum class PlayMode { DryThroughChain = 0, WetAsRecorded };
     std::atomic<int> playMode{(int) PlayMode::DryThroughChain};
-    std::atomic<float> recOutDb{0.f};                                     // VOLUME DE SAIDA DO GRAVADOR: so atua enquanto um take toca (-24..+24 dB)
+    std::atomic<float> recOutDb{0.f};                                     // VOLUME DE SAIDA DO GRAVADOR: so atua enquanto um take toca (-60..+12 dB; -60 ou menos = MUDO)
     prismrec::Recorder recDry, recWet;
     bool prepareRecorder(const juce::String& dir) {
         recDir = dir; recSr = 0.0; juce::File(dir).createDirectory();
@@ -125,7 +125,7 @@ private:
         if (rdy) recWet.process(l, r, n);                                   // grava a saida; se um take WET toca, ele a substitui
         if (rdy) {                                                          // volume do gravador: so enquanto um take toca; rampa de ~2 ms (sem estalo)
             const bool playing = recDry.getState() == prismrec::State::Play || recWet.getState() == prismrec::State::Play;
-            const float target = playing ? dbToLin(recOutDb.load(std::memory_order_relaxed)) : 1.f;
+            const float rdb = recOutDb.load(std::memory_order_relaxed); const float target = playing ? (!std::isfinite(rdb) || rdb <= -60.f ? 0.f : std::pow(10.f, std::min(rdb, 12.f) / 20.f)) : 1.f;
             if (recG != target || recG != 1.f) { const float k = 1.f - std::exp(-1.f / (float) std::max(1.0, sampleRate * 0.002));
                 for (int i = 0; i < n; ++i) { recG += (target - recG) * k; l[i] = std::clamp(l[i] * recG, -1.f, 1.f); r[i] = std::clamp(r[i] * recG, -1.f, 1.f); } if (std::fabs(recG - target) < 1e-4f) recG = target; } }
         guard.apply(l, r, n);                                               // microfonia detectada: saida silenciada

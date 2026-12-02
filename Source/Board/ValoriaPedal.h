@@ -70,7 +70,16 @@ public:
     valoria::PedalEngine& engineRef() { return engine; }
     void refreshEngine() { pushParams(); }
     void exportToEngine(valoria::PedalEngine& dst) const noexcept { pushParamsTo(dst, true); }   // para o painel: mostra o limiar de gate real
-    SmartGate& smartGate() noexcept { return gate; }                                    // pedal -> motor (antes de abrir o painel)
+    SmartGate& smartGate() noexcept { return gate; }
+    // Gate em dois lugares (knob GATE do painel nativo e painel GATE/TIGHT / LEARN NOISE): mantem os dois iguais. Quem mudou desde a ultima
+    // chamada vence (o painel nativo, se os dois mudaram). Sem isto o painel nativo regravava o valor antigo por cima do limiar aprendido.
+    // Devolve true se o painel precisa reimportar os valores do pedal.
+    bool syncGate(valoria::PedalEngine& panel, float& lastPanel, float& lastPedal) {
+        const float pg = panel.gateDb.load(), dg = get("gate"); bool refresh = false;
+        if (std::fabs(pg - lastPanel) > 1e-4f) set("gate", pg);
+        else if (std::fabs(dg - lastPedal) > 1e-4f) { panel.gateDb.store(dg); refresh = true; }
+        lastPanel = panel.gateDb.load(); lastPedal = get("gate"); return refresh;
+    }                                    // pedal -> motor (antes de abrir o painel)
     void adoptFromEngine(const valoria::PedalEngine& src) {                    // painel -> parametros do pedal (salvar/snapshots/editor generico)
         auto upd = [this](const char* id, float v) { const int i = indexOf(id); if (i >= 0 && std::fabs(get(i) - v) > 1e-4f) set(i, v); };
         auto db = [](float lin) { return 20.f * std::log10(std::max(lin, 1e-4f)); };

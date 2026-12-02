@@ -34,7 +34,7 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 4b) GRAVADOR (RECORDER)
 - REC grava a ENTRADA (DRY, ja com o ganho do INPUT) e a SAIDA final (WET) da cadeia, ate 10 minutos. Clique REC de novo ou STOP para parar: o take e salvo no disco (nao se perde ao fechar o app).
 - PLAY toca o take: no modo DRY (padrao) o take ENTRA na cadeia, entao voce ouve o timbre atual com a gravacao e pode girar os pedais enquanto toca (reamp); no modo WET toca como foi gravado. Escolha no icone da pasta. PAUSE, STOP e LOOP funcionam como esperado; clique na onda ou arraste a barra para ir a outro ponto.
-- VOL (botao ao lado da onda): volume de saida do gravador, -24 a +24 dB, so atua enquanto um take toca; se a gravacao esta baixa, suba aqui (acima de 0 dB o pico pode cortar). Duplo clique volta a 0.
+- VOL (botao ao lado da onda): volume de saida do gravador, SO do take que esta tocando (o som ao vivo e controlado pelo INPUT/OUTPUT). Todo apagado = MUDO; todo aceso = +12 dB; 0 dB fica a 83 %. Se a gravacao esta baixa, suba aqui (acima de 0 dB o pico pode cortar). Duplo clique volta a 0 dB.
 - Pasta: escolher take, importar WAV, exportar DRY/WET (WAV 24 bits), modo de reproducao, Apagar take... (um a um) e Apagar TODOS os takes... Lixeira: apaga o take selecionado. Sempre SO depois de confirmar.
 
 4c) LEARN TONE (timbre a partir de uma referencia)
@@ -44,7 +44,7 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 
 4d) VALORIA: QUALITY, SMART GATE E TIGHT (botoes na barra do painel do VALORIA)
 - QUALITY: ZERO LATENCY (0 ms, mais aliasing), LIVE 2x (~0,12 ms, padrao) ou PERFORMANCE 4x (~0,33 ms, o mais limpo, mais CPU).
-- GATE / TIGHT: o SMART GATE decide por NIVEL e por TONALIDADE (uma nota tem periodo, o chiado nao), entao pode segurar aberta uma nota que ja caiu abaixo do chiado. LEARN NOISE: guitarra MUDA, clique e em 1,5 s o limiar e ajustado sozinho. TONE HOLD: quanto segura a nota (0 = so nivel). HUM: 50/60 Hz, ligue se ha zumbido de rede (sem isso o hum engana o detector). HOLD/RELEASE/RANGE: tempos e profundidade. TIGHT: corta graves antes da distorcao.
+- GATE / TIGHT: o SMART GATE decide por NIVEL e por TONALIDADE (uma nota tem periodo, o chiado nao), entao pode segurar aberta uma nota que ja caiu abaixo do chiado. LEARN NOISE: guitarra MUDA, clique e em 1,5 s o limiar e ajustado sozinho (o knob GATE do painel do VALORIA e o do painel GATE / TIGHT sao o MESMO controle; o gate antigo do motor foi desligado, so existe este). TONE HOLD: quanto segura a nota (0 = so nivel). HUM: 50/60 Hz, ligue se ha zumbido de rede (sem isso o hum engana o detector). HOLD/RELEASE/RANGE: tempos e profundidade. TIGHT: corta graves antes da distorcao.
 - Medido so em sinais sinteticos (chiado branco + hum + nota); ruido real de captador/amplificador pode pedir ajuste. Se o gate nao fechar, ligue HUM; se cortar nota, suba RELEASE/HOLD ou o TONE HOLD.
 
 5) SUSTAIN: COMO FUNCIONA

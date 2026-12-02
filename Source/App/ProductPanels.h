@@ -79,15 +79,18 @@ public:
     ValoriaHost(pb::ValoriaPedal& p, std::function<bool()> bypassed, std::function<void()> toggleBypass) : pedal(p) {
         panel = std::make_unique<pbvaloria::MainComponent>(true);
         panel->setEmbedded(true); panel->onBypassToggle = std::move(toggleBypass); panel->isBypassed = std::move(bypassed);
-        pedal.refreshEngine(); { valoria::PedalEngine shown; pedal.exportToEngine(shown); panel->importFromEngine(shown); }   // mostra o limiar de gate real (o motor do pedal tem o gate desligado)
+        pedal.refreshEngine(); { valoria::PedalEngine shown; pedal.exportToEngine(shown); panel->importFromEngine(shown); lastPanelGate = lastPedalGate = pedal.get("gate"); }   // mostra o limiar de gate real (o motor do pedal tem o gate desligado)
         addAndMakeVisible(*panel); startTimerHz(20);
     }
     ~ValoriaHost() override { stopTimer(); sync(); }
     void resized() override { panel->setBounds(getLocalBounds()); }
-    void sync() { pedal.adoptFromEngine(panel->getEngine()); }
+    void sync() {
+        if (pedal.syncGate(panel->getEngine(), lastPanelGate, lastPedalGate)) { valoria::PedalEngine shown; pedal.exportToEngine(shown); panel->importFromEngine(shown); }   // gate mudou por fora (LEARN NOISE etc.)
+        pedal.adoptFromEngine(panel->getEngine());
+    }
 private:
     void timerCallback() override { sync(); }
-    pb::ValoriaPedal& pedal; std::unique_ptr<pbvaloria::MainComponent> panel;
+    pb::ValoriaPedal& pedal; std::unique_ptr<pbvaloria::MainComponent> panel; float lastPanelGate = -90.f, lastPedalGate = -90.f;
 };
 
 // Painel do NOISE GATE (PRECISION GATE). Mesma janela do produto, embutida; os 12 knobs e os botoes viram parametros do pedal.

@@ -43,7 +43,7 @@ public:
         if (learnReq.exchange(false)) { learnLeft = (int) (1.5 * sr); learnPeak = 0.f; learnState.store(1); }
         if (learnLeft > 0) {                              // medindo o ruido: gate aberto
             learnPeak = std::max(learnPeak, ax);
-            if (--learnLeft == 0) { if (learnPeak > 0.063f) learnState.store(3); else { learnedDb.store(std::clamp(20.f * std::log10(std::max(learnPeak, 1e-5f)) + 3.f, -90.f, -20.f)); learnState.store(2); } }
+            if (--learnLeft == 0) { if (learnPeak > 0.063f) learnState.store(3); else { learnedDb.store(std::clamp(20.f * std::log10(std::max(learnPeak, 1e-5f)) + 3.f, -89.f, -20.f)); learnState.store(2); } }
             gain = 1.f; opened = true; hold = (int) (sr * 0.1); feed(x); return 1.f;
         }
         feed(x);
