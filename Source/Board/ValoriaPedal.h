@@ -3,6 +3,7 @@
 // Entrada: soma l+r (guitarra mono). Saida: mono copiado nos dois canais (como no app do VALORIA).
 #include "Pedal.h"
 #include "AudioEngine/PedalEngine.h"     // -I external/valoria/Source
+#include "Valve/Oversampler.h"           // -I external/guitarpreamp/Source: FIR half-band de baixa latencia (o mesmo do VALVE ARCHITECT)
 
 namespace pb {
 
@@ -25,18 +26,27 @@ public:
             { "master", "Master", 0, 10, 3 },
             { "boost", "Boost", 0, 1, 0, Kind::Toggle },
             { "valve", "Valve", 0, 1, 0, Kind::Toggle },
+            // QUALITY: ZERO LATENCY = como sempre foi (0 amostras, sem oversampling). LIVE 2x e PERFORMANCE 4x rodam o motor em taxa maior
+            // (menos aliasing/"sujeira" digital na distorcao pesada) ao custo de latencia pequena e MEDIDA (ver test_valoria_quality).
+            { "quality", "Quality", 0, 2, 1, Kind::Choice, "ZERO LATENCY|LIVE 2x|PERFORMANCE 4x" },
         });
     }
     const char* name() const override { return "VALORIA"; }
     const char* id() const override { return "valoria"; }
 
     void prepare(double sr, int maxBlock) override {
-        engine.bypass = false; engine.inputChannel = 0;
-        pushParams(); engine.prepare(sr); mono.assign((size_t) std::max(16, maxBlock), 0.f); applied = version();
+        engine.bypass = false; engine.inputChannel = 0; baseSr = sr;
+        ov2.configure(2, valve::Quality::UltraLive); ov4.configure(4, valve::Quality::Performance);   // alocam aqui, nunca no audio
+        activeQ = std::clamp((int) get("quality"), 0, 2); pushParams(); engine.prepare(sr * (activeQ == 0 ? 1 : (activeQ == 1 ? 2 : 4))); mono.assign((size_t) std::max(16, maxBlock), 0.f); applied = version();
     }
+    int latencySamples() const noexcept override { const int q = std::clamp((int) get("quality"), 0, 2); return q == 0 ? 0 : (q == 1 ? 6 : 16); }   // MEDIDO por correlacao cruzada com o modo ZERO LATENCY (48 kHz)
     void process(float* l, float* r, int n) noexcept override {
-        if (version() != applied) { pushParams(); applied = version(); }
+        if (version() != applied) { pushParams(); applied = version(); const int q = std::clamp((int) get("quality"), 0, 2); if (q != activeQ) { activeQ = q; engine.prepare(baseSr * (q == 0 ? 1 : (q == 1 ? 2 : 4))); ov2.reset(); ov4.reset(); } }
         for (int i = 0; i < n; ++i) l[i] = 0.5f * (l[i] + r[i]);
+        if (activeQ != 0) {                                                  // oversampling: o motor roda a 2x/4x a taxa base, amostra a amostra
+            float s = 0.f; float* c1[1] = { &s }; juce::AudioBuffer<float> one(c1, 1, 1); auto& ov = activeQ == 1 ? ov2 : ov4;
+            for (int i = 0; i < n; ++i) { l[i] = ov.process(l[i], [&](float v) { s = v; engine.process(one, 0, 1); return s; }); l[i] = std::clamp(l[i], -1.f, 1.f); r[i] = l[i]; }   // o filtro de reconstrucao pode ultrapassar 1,0 por uma fracao: limita
+            return; }
         float* ch[2] = { l, r };
         juce::AudioBuffer<float> buf(ch, 2, n);                         // envolve l/r sem copiar
         engine.process(buf, 0, n);                                      // le o canal 0 e escreve o mesmo sinal nos dois
@@ -68,7 +78,7 @@ private:
         engine.presence = v("presence") / 10.f; engine.resonance = v("resonance") / 10.f; engine.master = v("master") / 10.f;
         engine.boost = v("boost") >= 0.5f; engine.valve = v("valve") >= 0.5f;
     }
-    valoria::PedalEngine engine;
+    valoria::PedalEngine engine; valve::Oversampler ov2, ov4; double baseSr = 48000.0; int activeQ = 0;
     std::vector<float> mono;
     uint32_t applied = 0;
 };

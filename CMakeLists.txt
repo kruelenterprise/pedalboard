@@ -31,7 +31,7 @@ target_link_libraries(pedalboard_host INTERFACE pedalboard_core juce::juce_audio
 target_compile_definitions(pedalboard_host INTERFACE JUCE_PLUGINHOST_VST3=1 $<$<BOOL:${APPLE}>:JUCE_PLUGINHOST_AU=1>)
 
 enable_testing()
-foreach(t board guard learntone)
+foreach(t board guard learntone valoria)
   add_executable(test_${t} Tests/test_${t}.cpp)
   target_link_libraries(test_${t} PRIVATE pedalboard_core)
   add_test(NAME ${t} COMMAND test_${t})

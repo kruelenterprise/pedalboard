@@ -44,6 +44,7 @@ public:
     const char* name() const override { return "MORPH-EQ"; }
     const char* id() const override { return "equalizer"; }
     void prepare(double sr, int) override { engine.prepare(sr); applyParams(); }
+    int latencySamples() const noexcept override { return engine.latencySamples(); }
     void process(float* l, float* r, int n) noexcept override {
         if (version() != applied) applyParams();
         for (int i = 0; i < n; ++i) { anaPre[(size_t) (anaW & 4095)] = 0.5f * (l[i] + r[i]); float a = l[i], b = r[i]; engine.processFrame(a, b); l[i] = a; r[i] = b; anaPost[(size_t) (anaW & 4095)] = 0.5f * (a + b); anaW.store(anaW.load(std::memory_order_relaxed) + 1, std::memory_order_release); }

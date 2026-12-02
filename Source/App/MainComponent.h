@@ -27,7 +27,7 @@ inline const R kInKnob(73, 129, 76, 76), kOutKnob(1524, 129, 76, 76), kInMeter(1
 inline const R kRecPanel(226, 92, 604, 140), kRecDot(268, 107, 22, 22), kRecTime(330, 138, 150, 18), kRecWave(519, 143, 219, 61), kRecBar(258, 207, 480, 18), kRecFolder(760, 113, 45, 35), kRecTrash(760, 157, 45, 35);
 inline const R kRecBtn[5] = { { 258, 165, 44, 38 }, { 309, 165, 44, 38 }, { 360, 165, 43, 38 }, { 410, 165, 44, 38 }, { 460, 165, 44, 38 } };   // REC, PLAY, PAUSE, STOP, LOOP
 inline const R kLtPanel(850, 94, 600, 136), kLtRequest(940, 130, 500, 22), kLtUpload(865, 155, 301, 60), kLtGo(1187, 164, 195, 45), kLtGear(1395, 164, 42, 42);
-inline const R kInfoRect(1330, 772, 305, 76), kHintRect(655, 742, 980, 24);
+inline const R kInfoRect(1330, 772, 305, 94), kHintRect(655, 742, 980, 24);
 inline const juce::Colour orange(0xffff9a1f), orangeDim(0xffb86a14), silver(0xffd9d6cf), panelBg(0xff07090a);
 inline juce::Colour tint(pb::Category c) { return c == pb::Category::Dynamics ? juce::Colour(0xffe8902a) : (c == pb::Category::Distortion ? juce::Colour(0xffd0392b) : juce::Colour(0xff7a8088)); }
 }
@@ -412,6 +412,13 @@ private:
         g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f)); g.drawText("IN", (int) inP.x - 24, (int) inP.y + 18, 48, 22, juce::Justification::centred); g.drawText("OUT", (int) outP.x - 24, (int) outP.y + 18, 48, 22, juce::Justification::centred);
         drawAddPedalButton(g, addBtnRect()); drawRemoveSlotButton(g, removeBtnRect());
     }
+    // Latencia: buffer de entrada + saida da interface (o que o driver informa) + atraso dos pedais (oversampling etc.), em ms
+    juce::String latencyText(juce::AudioIODevice* dev) const {
+        const double sr = std::max(1.0, dev->getCurrentSampleRate()); const int buf = dev->getCurrentBufferSizeSamples(), il = dev->getInputLatencyInSamples(), ol = dev->getOutputLatencyInSamples(); int pedals = 0;
+        for (int i = 0; i < pb::Board::kSlots; ++i) if (auto* p = board.pedal(i)) if (!p->bypass.load() || p->handlesBypass()) pedals += p->latencySamples();
+        const double total = (double) (il + ol + pedals) * 1000.0 / sr;
+        return "buffer " + juce::String(buf) + " (" + juce::String((double) buf * 1000.0 / sr, 1) + " ms) | total ~" + juce::String(total, 1) + " ms (pedais " + juce::String((double) pedals * 1000.0 / sr, 2) + ")";
+    }
     void paintBoardPage(juce::Graphics& g) {
         cover(g, { 1380, 266, 240, 28 }); g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.08f));
         g.drawText(juce::String(board.count()) + " EFFECTS  -  " + juce::String(visibleSlots()) + " SLOTS", 1230, 266, 378, 28, juce::Justification::centredRight);
@@ -447,6 +454,7 @@ private:
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(13.f));
         juce::String inName = "-", outName = "-"; if (dev) { auto st = deviceManager.getAudioDeviceSetup(); inName = st.inputDeviceName.isEmpty() ? "-" : st.inputDeviceName; outName = st.outputDeviceName.isEmpty() ? "-" : st.outputDeviceName; }
         g.drawFittedText("IN: " + inName, 1383, 807, 250, 18, juce::Justification::centredLeft, 1, 0.7f); g.drawFittedText("OUT: " + outName, 1383, 827, 250, 18, juce::Justification::centredLeft, 1, 0.7f);
+        if (dev) { g.setColour(pbui::dim.brighter(0.2f)); g.setFont(juce::FontOptions(12.5f)); g.drawFittedText(latencyText(dev), 1383, 846, 250, 16, juce::Justification::centredLeft, 1, 0.7f); }
     }
     static void meterBar(juce::Graphics& g, pbui::R b, float peak) {
         g.setColour(juce::Colour(0xff15181a)); g.fillRoundedRectangle(b, 3.f); const float db = juce::Decibels::gainToDecibels(peak, -60.f), f = juce::jlimit(0.f, 1.f, (db + 60.f) / 60.f);
@@ -622,7 +630,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { savePrefs(); }
     int prefsTick = 0;
     void timerCallback() override { if (++snapTick >= 15) { snapTick = 0; autoUpdateSnap(); } checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } if (strip) strip->tick(); if (++warnTick == 75) warnBuiltinMic();
-        repaint(map({ 0, 85, 1672, 155 })); if (page == 0) repaint(map({ 330, 500, 1340, 30 })), repaint(map({ 1330, 772, 305, 76 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
+        repaint(map({ 0, 85, 1672, 155 })); if (page == 0) repaint(map({ 330, 500, 1340, 30 })), repaint(map({ 1330, 772, 305, 94 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
     void warnBuiltinMic() {   // a causa mais comum de "so microfonia": entrada = microfone do computador, saida = caixa
         if (!deviceManager.getCurrentAudioDevice()) return; const auto n = deviceManager.getAudioDeviceSetup().inputDeviceName;
         if (n.containsIgnoreCase("microphone") || n.containsIgnoreCase("microfone") || n.containsIgnoreCase("built-in") || n.containsIgnoreCase("macbook"))
@@ -637,18 +645,21 @@ private:
             power.setClickingTogglesState(true); power.setToggleState(!p.bypass.load(), juce::dontSendNotification); power.setColour(juce::TextButton::buttonOnColourId, pbui::on.darker(0.3f)); power.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff4a2a2a));
             power.onClick = [this] { pedal.bypass.store(!power.getToggleState()); updatePower(); }; addAndMakeVisible(power); updatePower();
             close.setButtonText("FECHAR"); close.onClick = std::move(closeCb); addAndMakeVisible(close); addAndMakeVisible(*content); startTimerHz(10);
+            qIdx = p.indexOf("quality");   // VALORIA: QUALITY (zero latencia / 2x / 4x) na barra da moldura
+            if (qIdx >= 0) { auto opts = juce::StringArray::fromTokens(p.desc(qIdx).choices, "|", ""); for (int i = 0; i < opts.size(); ++i) quality.addItem("QUALITY: " + opts[i], i + 1); quality.setSelectedId((int) p.get(qIdx) + 1, juce::dontSendNotification);
+                quality.onChange = [this] { pedal.set(qIdx, (float) (quality.getSelectedId() - 1)); }; quality.setTooltip(juce::String::fromUTF8("QUALITY: ZERO LATENCY = 0 ms, sem oversampling (mais aliasing na distor\xc3\xa7\xc3\xa3o pesada). LIVE 2x = ~0,12 ms, bem menos aliasing. PERFORMANCE 4x = ~0,33 ms, o mais limpo (usa mais CPU).")); addAndMakeVisible(quality); }
         }
         ~NativeFrame() override { content.reset(); }                // o painel grava o estado final nos parametros ao ser destruido
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f); }
         void resized() override {
-            auto r = getLocalBounds().reduced(10); auto bar = r.removeFromTop(40); close.setBounds(bar.removeFromRight(100)); bar.removeFromRight(10); power.setBounds(bar.removeFromRight(76)); titleLabel.setBounds(bar);
+            auto r = getLocalBounds().reduced(10); auto bar = r.removeFromTop(40); close.setBounds(bar.removeFromRight(100)); bar.removeFromRight(10); power.setBounds(bar.removeFromRight(76)); if (qIdx >= 0) { bar.removeFromRight(10); quality.setBounds(bar.removeFromRight(260)); } titleLabel.setBounds(bar);
             r.removeFromTop(6); int w = r.getWidth(), h = (int) (w / aspect); if (h > r.getHeight()) { h = r.getHeight(); w = (int) (h * aspect); }
             content->setBounds(r.withSizeKeepingCentre(w, h));
         }
     private:
-        void timerCallback() override { const bool on = !pedal.bypass.load(); if (power.getToggleState() != on) { power.setToggleState(on, juce::dontSendNotification); updatePower(); } }   // BYPASS dentro do painel tambem atualiza aqui
+        void timerCallback() override { if (qIdx >= 0 && quality.getSelectedId() != (int) pedal.get(qIdx) + 1) quality.setSelectedId((int) pedal.get(qIdx) + 1, juce::dontSendNotification); const bool on = !pedal.bypass.load(); if (power.getToggleState() != on) { power.setToggleState(on, juce::dontSendNotification); updatePower(); } }   // BYPASS dentro do painel tambem atualiza aqui
         void updatePower() { power.setButtonText(power.getToggleState() ? "ON" : "OFF"); repaint(); }
-        pb::Pedal& pedal; std::unique_ptr<juce::Component> content; double aspect; juce::Label titleLabel; juce::TextButton power, close;
+        pb::Pedal& pedal; std::unique_ptr<juce::Component> content; double aspect; juce::Label titleLabel; juce::TextButton power, close; juce::ComboBox quality; int qIdx = -1;
     };
 
     // Painel de ajustes: interface de audio/MIDI, canal de entrada da guitarra e ganho de entrada.

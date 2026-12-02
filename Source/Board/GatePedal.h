@@ -32,6 +32,7 @@ public:
     const char* name() const override { return "PRECISION GATE"; }
     const char* id() const override { return "gate"; }
     void prepare(double sr, int) override { engine.prepare(sr); applyParams(); }
+    int latencySamples() const noexcept override { return engine.latencySamples(); }
     void process(float* l, float* r, int n) noexcept override {
         if (version() != applied) applyParams();
         for (int i = 0; i < n; ++i) { const float m = 0.5f * (l[i] + r[i]); float a = m, b = m; engine.processFrame(a, b); l[i] = a; r[i] = b; if ((i & 63) == 0) { mIn.store(engine.inputPeak()); mGr.store(engine.grDb()); } }

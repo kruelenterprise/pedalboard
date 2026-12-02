@@ -63,6 +63,8 @@ public:
     virtual void midiCC(int /*cc*/, int /*value*/) noexcept {}
     // true: o pedal trata o proprio bypass (rampa, dry alinhado, cauda/trails, gravador vivo) -> a Board SEMPRE chama process() e usa a saida dele
     virtual bool handlesBypass() const noexcept { return false; }
+    // Atraso que o pedal introduz, em amostras (oversampling, lookahead, formant...). 0 = nenhum. Soma-se na leitura de latencia do app.
+    virtual int latencySamples() const noexcept { return 0; }
     // Estado interno extra (efeitos externos VST3/AU guardam o preset deles aqui). Vazio = nao ha. Thread da interface.
     virtual std::string saveBlob() const { return {}; }
     virtual void loadBlob(const std::string& /*base64*/) {}
