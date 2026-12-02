@@ -9,6 +9,7 @@
 #include "Board/State.h"
 #include "Editor.h"
 #include "GatePanel.h"
+#include "BrandLook.h"
 #include "ProductPanels.h"
 #include "HelpText.h"
 #include <map>
@@ -25,7 +26,7 @@ inline const R kSnapRect[6] = { { 358, 781, 139, 57 }, { 515, 781, 139, 57 }, { 
 inline const R kAddBtn(776, 630, 343, 47), kGrid(336, 296, 1300, 418);
 // faixa superior
 inline const R kInKnob(73, 129, 76, 76), kOutKnob(1524, 129, 76, 76), kInMeter(170, 108, 28, 108), kOutMeter(1474, 108, 28, 108);
-inline const R kRecPanel(226, 92, 604, 140), kRecDot(268, 107, 22, 22), kRecTime(330, 138, 150, 18), kRecWave(519, 143, 219, 61), kRecBar(258, 207, 480, 18), kRecFolder(760, 113, 45, 35), kRecTrash(760, 157, 45, 35);
+inline const R kRecPanel(226, 92, 604, 140), kRecDot(268, 107, 22, 22), kRecTime(330, 138, 150, 18), kRecWave(519, 143, 171, 61), kRecVol(692, 141, 48, 66), kRecBar(258, 207, 480, 18), kRecFolder(760, 113, 45, 35), kRecTrash(760, 157, 45, 35);
 inline const R kRecBtn[5] = { { 258, 165, 44, 38 }, { 309, 165, 44, 38 }, { 360, 165, 43, 38 }, { 410, 165, 44, 38 }, { 460, 165, 44, 38 } };   // REC, PLAY, PAUSE, STOP, LOOP
 inline const R kLtPanel(850, 94, 600, 136), kLtRequest(940, 130, 500, 22), kLtUpload(865, 155, 301, 60), kLtGo(1187, 164, 195, 45), kLtGear(1395, 164, 42, 42);
 inline const R kInfoRect(1330, 772, 305, 94), kHintRect(655, 742, 980, 24);
@@ -37,6 +38,7 @@ inline juce::Colour tint(pb::Category c) { return c == pb::Category::Dynamics ? 
 class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::MidiInputCallback, private juce::ChangeListener, public juce::TooltipClient {
 public:
     MainComponent() {
+        juce::LookAndFeel::setDefaultLookAndFeel(&brandLook);                              // menus, janelas e botoes com as cores da marca
         skinBoard = juce::ImageCache::getFromMemory(BinaryData::PedalboardSkin_png, BinaryData::PedalboardSkin_pngSize);
         skinLib = skinBoard;                                                                // a arte nova serve as duas paginas (faixa INPUT/RECORDER/LEARN TONE/OUTPUT em ambas)
         { skinBoard = skinBoard.createCopy(); skinLib = skinBoard; const juce::Rectangle<int> src(626, 358, 160, 218); juce::Image tile = skinBoard.getClippedImage(src).createCopy(); juce::Graphics sg(skinBoard); sg.drawImage(tile, juce::Rectangle<float>(433.f, 358.f, 163.f, 218.f), juce::RectanglePlacement::stretchToFit); skinLib = skinBoard; }   // slot 1 da arte vem com um pedal desenhado: troca por um slot vazio (copia do slot 2)
@@ -70,7 +72,7 @@ public:
         loadTimbre(); resized(); startTimerHz(30);
     }
     ~MainComponent() override {
-        stopTimer(); board.recStop(); deviceManager.removeChangeListener(this); deviceManager.removeMidiInputDeviceCallback({}, this);
+        stopTimer(); board.recStop(); juce::LookAndFeel::setDefaultLookAndFeel(nullptr); deviceManager.removeChangeListener(this); deviceManager.removeMidiInputDeviceCallback({}, this);
         savePrefs();
         shutdownAudio();
     }
@@ -126,14 +128,14 @@ public:
     }
     // ---------------------------------------------------------------- estado (cadeia atual + snapshots + canal de entrada)
     bool saveAppState(const juce::File& f) const {
-        juce::XmlElement x("PEDALBOARD_APP"); x.setAttribute("canalEntrada", inputChannel.load()); x.setAttribute("slotsUi", nSlotsUi); x.setAttribute("snapAtual", currentSnap);
+        juce::XmlElement x("PEDALBOARD_APP"); x.setAttribute("canalEntrada", inputChannel.load()); x.setAttribute("slotsUi", nSlotsUi); x.setAttribute("snapAtual", currentSnap); x.setAttribute("recSaidaDb", (double) board.recOutDb.load());
         x.addChildElement(pb::saveState(board).release());
         for (int i = 0; i < 6; ++i) if (snaps[(size_t) i].isNotEmpty()) { auto* e = x.createNewChildElement("SNAP"); e->setAttribute("n", i); e->setAttribute("estado", snaps[(size_t) i]); }
         return x.writeTo(f);
     }
     bool loadAppState(const juce::File& f) {
         auto x = juce::parseXML(f); if (!x || !x->hasTagName("PEDALBOARD_APP")) return false;
-        nSlotsUi = juce::jlimit(6, pb::Board::kSlots, x->getIntAttribute("slotsUi", 6)); loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 1))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1));
+        nSlotsUi = juce::jlimit(6, pb::Board::kSlots, x->getIntAttribute("slotsUi", 6)); loadedOnce = true; inputChannel.store(juce::jlimit(0, 1, x->getIntAttribute("canalEntrada", 1))); currentSnap = juce::jlimit(-1, 5, x->getIntAttribute("snapAtual", -1)); board.recOutDb.store((float) juce::jlimit(-24.0, 24.0, x->getDoubleAttribute("recSaidaDb", 0.0)));
         if (auto* st = x->getChildByName("PEDALBOARD_STATE")) {   // a cadeia NAO volta sozinha: o pedal board abre vazio e o usuario chama um snapshot; so os ganhos voltam
             board.inGainDb.store((float) juce::jlimit(-24.0, 24.0, st->getDoubleAttribute("entradaDb", 0.0))); board.outGainDb.store((float) juce::jlimit(-24.0, 24.0, st->getDoubleAttribute("saidaDb", 0.0))); }
         for (auto* e : x->getChildWithTagNameIterator("SNAP")) { const int n = e->getIntAttribute("n", -1); if (n >= 0 && n < 6) snaps[(size_t) n] = e->getStringAttribute("estado"); }
@@ -228,7 +230,7 @@ public:
         if (pbui::kNav[4].contains(p)) return "Audio, MIDI e entrada da guitarra";
         if (!editor && !setup && strip) { const auto t = strip->tooltip(p); if (t.isNotEmpty()) return t; }
         if (!editor && !setup && helpRect().contains(p)) return juce::String::fromUTF8("AJUDA: como usar o PEDAL BOARD, passo a passo.");
-        if (!editor && !setup && page == 0 && kInfoRect().contains(p)) return juce::String::fromUTF8("Estado do Ã¡udio: taxa, uso de CPU e dispositivos de entrada/saÃ­da (mude em SETUP).");
+        if (!editor && !setup && page == 0 && kInfoRect().contains(p)) return juce::String::fromUTF8("Estado do \xc3\xa1udio: taxa, uso de CPU, dispositivos de entrada/sa\xc3\xad" "da e lat\xc3\xaancia (mude em SETUP).");
         if (page == 0) {
             for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p)) return board.pedal(i) ? (switchZone(i).contains(p) ? juce::String("Pedal de pe: liga/desliga o efeito (") + board.pedal(i)->name() + ")" : juce::String(board.pedal(i)->name()) + ": " + effectHelp(board.pedal(i)->name()) + "\nClique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : juce::String("Slot vazio: clique para escolher um efeito");
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) return snaps[(size_t) i].isEmpty() ? "Snapshot vazio: clique para gravar a cadeia atual aqui" : "Clique: chama este snapshot | Ctrl/botao direito: regrava com a cadeia atual";
@@ -415,6 +417,11 @@ private:
         drawAddPedalButton(g, addBtnRect()); drawRemoveSlotButton(g, removeBtnRect());
     }
     // Latencia: buffer de entrada + saida da interface (o que o driver informa) + atraso dos pedais (oversampling etc.), em ms
+    double latencyMs(juce::AudioIODevice* dev) const {
+        const double sr = std::max(1.0, dev->getCurrentSampleRate()); int pedals = 0;
+        for (int i = 0; i < pb::Board::kSlots; ++i) if (auto* p = board.pedal(i)) if (!p->bypass.load() || p->handlesBypass()) pedals += p->latencySamples();
+        return (double) (dev->getInputLatencyInSamples() + dev->getOutputLatencyInSamples() + pedals) * 1000.0 / sr;
+    }
     juce::String latencyText(juce::AudioIODevice* dev) const {
         const double sr = std::max(1.0, dev->getCurrentSampleRate()); const int buf = dev->getCurrentBufferSizeSamples(), il = dev->getInputLatencyInSamples(), ol = dev->getOutputLatencyInSamples(); int pedals = 0;
         for (int i = 0; i < pb::Board::kSlots; ++i) if (auto* p = board.pedal(i)) if (!p->bypass.load() || p->handlesBypass()) pedals += p->latencySamples();
@@ -456,7 +463,7 @@ private:
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(13.f));
         juce::String inName = "-", outName = "-"; if (dev) { auto st = deviceManager.getAudioDeviceSetup(); inName = st.inputDeviceName.isEmpty() ? "-" : st.inputDeviceName; outName = st.outputDeviceName.isEmpty() ? "-" : st.outputDeviceName; }
         g.drawFittedText("IN: " + inName, 1383, 807, 250, 18, juce::Justification::centredLeft, 1, 0.7f); g.drawFittedText("OUT: " + outName, 1383, 827, 250, 18, juce::Justification::centredLeft, 1, 0.7f);
-        if (dev) { g.setColour(pbui::dim.brighter(0.2f)); g.setFont(juce::FontOptions(12.5f)); g.drawFittedText(latencyText(dev), 1383, 846, 250, 16, juce::Justification::centredLeft, 1, 0.7f); }
+        if (dev) { const bool slow = latencyMs(dev) > 30.0; g.setColour(slow ? juce::Colour(0xffff6a4a) : pbui::dim.brighter(0.2f)); g.setFont(juce::FontOptions(12.5f)); g.drawFittedText(latencyText(dev), 1383, 846, 250, 16, juce::Justification::centredLeft, 1, 0.7f); }
     }
     static void meterBar(juce::Graphics& g, pbui::R b, float peak) {
         g.setColour(juce::Colour(0xff15181a)); g.fillRoundedRectangle(b, 3.f); const float db = juce::Decibels::gainToDecibels(peak, -60.f), f = juce::jlimit(0.f, 1.f, (db + 60.f) / 60.f);
@@ -540,7 +547,7 @@ private:
     }
     // ---- campo ADICIONAR EFEITO: carrega um plugin VST3/AU escolhido pelo usuario
     void startAddExternal() {
-        chooser = std::make_unique<juce::FileChooser>("Escolha o efeito (arquivo .vst3 ou .component)", juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.vst3;*.component", true);
+        chooser = std::make_unique<juce::FileChooser>("Escolha o efeito (arquivo .vst3 ou .component)", juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.vst3;*.component", false);
         chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories, [this](const juce::FileChooser& fc) {
             const auto f = fc.getResult(); if (f == juce::File()) return;
             juce::String err; auto found = external.scan(f, err);
@@ -635,6 +642,8 @@ private:
         repaint(map({ 0, 85, 1672, 155 })); if (page == 0) repaint(map({ 330, 500, 1340, 30 })), repaint(map({ 1330, 772, 305, 94 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
     void warnBuiltinMic() {   // a causa mais comum de "so microfonia": entrada = microfone do computador, saida = caixa
         if (!deviceManager.getCurrentAudioDevice()) return; const auto n = deviceManager.getAudioDeviceSetup().inputDeviceName;
+        { const auto st = deviceManager.getAudioDeviceSetup(); const auto outN = st.outputDeviceName; auto bt = [](const juce::String& d) { return d.containsIgnoreCase("bluetooth") || d.containsIgnoreCase("airpods") || d.containsIgnoreCase("buds") || d.containsIgnoreCase("hands-free"); };
+          if (bt(n) || bt(outN)) { flash(juce::String::fromUTF8("DISPOSITIVO BLUETOOTH (") + (bt(n) ? n : outN) + juce::String::fromUTF8("): lat\xc3\xaancia alta (100 ms ou mais) e taxa baixa. Para tocar, use interface USB/cabo e escolha em SETUP. O rodap\xc3\xa9 mostra a lat\xc3\xaancia."), 20000); return; } }
         if (n.containsIgnoreCase("microphone") || n.containsIgnoreCase("microfone") || n.containsIgnoreCase("built-in") || n.containsIgnoreCase("macbook"))
             flash(juce::String::fromUTF8("ENTRADA = MICROFONE DO COMPUTADOR (") + n + juce::String::fromUTF8("). Para guitarra/baixo escolha a interface em SETUP; com caixa de som perto isso causa microfonia."), 14000);
     }
@@ -692,7 +701,7 @@ private:
 
     static juce::File dataFile(const char* name) { auto d = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("PEDALBOARD"); d.createDirectory(); return d.getChildFile(name); }
 
-    pb::Board board; std::unique_ptr<pbui::Strip> strip;
+    pbui::BrandLook brandLook; pb::Board board; std::unique_ptr<pbui::Strip> strip;
     pb::ExternalEffects external { dataFile("pedalboard-effects.xml") };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Image skinBoard, skinLib; juce::Rectangle<float> skinBounds;

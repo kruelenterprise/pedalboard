@@ -24,6 +24,7 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 4) PREFERENCIAS E AUDIO (SETUP)
 - Em SETUP escolha a interface de audio (entrada e saida), o canal da guitarra e o ganho de entrada.
 - As preferencias sao salvas sozinhas (a cada 10 s, ao mudar o dispositivo e ao fechar). Tem tambem o botao SALVAR PREFERENCIAS.
+- BLUETOOTH: fones/caixas Bluetooth tem latencia alta (100 ms ou mais, o rodape fica vermelho acima de 30 ms) e taxa baixa (16 kHz): o som sai bem depois da palhetada. Para tocar use interface USB/cabo e escolha em SETUP.
 - No rodape aparecem a taxa, o CPU e os dispositivos em uso (IN e OUT). As barras sob IN e OUT mostram o nivel do sinal: se a barra do IN nao mexe quando voce toca, o sinal nao esta chegando (confira o dispositivo, o canal e a permissao do microfone no macOS).
 - Desligue o Direct Monitor da interface, senao voce escuta a guitarra limpa por fora do app.
 - INPUT (esquerda, no alto) e OUTPUT (direita, no alto): knob de ganho de entrada e de volume de saida, de -24 a +24 dB (arraste; duplo clique volta a 0 dB), cada um com medidor. Medidor vermelho = estourando: abaixe.
@@ -33,7 +34,8 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 4b) GRAVADOR (RECORDER)
 - REC grava a ENTRADA (DRY, ja com o ganho do INPUT) e a SAIDA final (WET) da cadeia, ate 10 minutos. Clique REC de novo ou STOP para parar: o take e salvo no disco (nao se perde ao fechar o app).
 - PLAY toca o take: no modo DRY (padrao) o take ENTRA na cadeia, entao voce ouve o timbre atual com a gravacao e pode girar os pedais enquanto toca (reamp); no modo WET toca como foi gravado. Escolha no icone da pasta. PAUSE, STOP e LOOP funcionam como esperado; clique na onda ou arraste a barra para ir a outro ponto.
-- Pasta: escolher take, importar WAV, exportar DRY/WET (WAV 24 bits), modo de reproducao. Lixeira: apaga o take selecionado, SO depois de confirmar.
+- VOL (botao ao lado da onda): volume de saida do gravador, -24 a +24 dB, so atua enquanto um take toca; se a gravacao esta baixa, suba aqui (acima de 0 dB o pico pode cortar). Duplo clique volta a 0.
+- Pasta: escolher take, importar WAV, exportar DRY/WET (WAV 24 bits), modo de reproducao, Apagar take... (um a um) e Apagar TODOS os takes... Lixeira: apaga o take selecionado. Sempre SO depois de confirmar.
 
 4c) LEARN TONE (timbre a partir de uma referencia)
 - Clique em Upload e escolha uma musica/audio (MP3, WAV, FLAC, AIFF). A analise e feita no seu computador. Escreva no campo o timbre que voce quer (ex.: guitarra limpa estilo Pink Floyd, com reverb) e clique ANALISAR E CRIAR.

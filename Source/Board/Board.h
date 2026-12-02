@@ -70,6 +70,7 @@ public:
     // pela cadeia (reamp: ouve o timbre com o take) ou o WET como foi gravado. Nada de arquivo no callback de audio.
     enum class PlayMode { DryThroughChain = 0, WetAsRecorded };
     std::atomic<int> playMode{(int) PlayMode::DryThroughChain};
+    std::atomic<float> recOutDb{0.f};                                     // VOLUME DE SAIDA DO GRAVADOR: so atua enquanto um take toca (-24..+24 dB)
     prismrec::Recorder recDry, recWet;
     bool prepareRecorder(const juce::String& dir) {
         recDir = dir; recSr = 0.0; juce::File(dir).createDirectory();
@@ -122,6 +123,11 @@ private:
         for (int i = 0; i < n; ++i) { l[i] = std::clamp(fin(l[i]) * go, -1.f, 1.f); r[i] = std::clamp(fin(r[i]) * go, -1.f, 1.f); pl = std::max(pl, std::fabs(l[i])); pr = std::max(pr, std::fabs(r[i])); }
         po = std::max(pl, pr); outPeak.store(po, std::memory_order_relaxed); outPeakL.store(pl, std::memory_order_relaxed); outPeakR.store(pr, std::memory_order_relaxed);
         if (rdy) recWet.process(l, r, n);                                   // grava a saida; se um take WET toca, ele a substitui
+        if (rdy) {                                                          // volume do gravador: so enquanto um take toca; rampa de ~2 ms (sem estalo)
+            const bool playing = recDry.getState() == prismrec::State::Play || recWet.getState() == prismrec::State::Play;
+            const float target = playing ? dbToLin(recOutDb.load(std::memory_order_relaxed)) : 1.f;
+            if (recG != target || recG != 1.f) { const float k = 1.f - std::exp(-1.f / (float) std::max(1.0, sampleRate * 0.002));
+                for (int i = 0; i < n; ++i) { recG += (target - recG) * k; l[i] = std::clamp(l[i] * recG, -1.f, 1.f); r[i] = std::clamp(r[i] * recG, -1.f, 1.f); } if (std::fabs(recG - target) < 1e-4f) recG = target; } }
         guard.apply(l, r, n);                                               // microfonia detectada: saida silenciada
     }
     static float fin(float x) noexcept { return std::isfinite(x) ? x : 0.f; }
@@ -131,7 +137,7 @@ private:
     std::array<float, kSlots> mix{};
     juce::SpinLock lk;
     std::vector<float> scrL, scrR;
-    double sampleRate = 48000.0; int maxBlk = 512; juce::String recDir; double recSr = 0.0; std::atomic<bool> recReady{false};
+    double sampleRate = 48000.0; int maxBlk = 512; juce::String recDir; float recG = 1.f; double recSr = 0.0; std::atomic<bool> recReady{false};
 };
 
 } // namespace pb

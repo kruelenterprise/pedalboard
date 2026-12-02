@@ -51,6 +51,14 @@ int main() {
       double re = 0, im = 0, tot = 0; for (size_t i = 12000; i < o.size(); ++i) { re += o[i] * std::sin(2 * M_PI * 300.0 * (double) i / FS); im += o[i] * std::cos(2 * M_PI * 300.0 * (double) i / FS); tot += (double) o[i] * o[i]; }
       const double frac = tot > 0 ? 2.0 * (re * re + im * im) / ((double) (o.size() - 12000) * tot) : 0; std::printf("PLAY DRY: fracao da energia em 300 Hz com ruido na entrada = %.3f (1.0 = so o take)\n", frac); CHECK(frac > 0.9);
       b.stopAll(); std::filesystem::remove_all(dir, ec); }
+    // 4) volume de saida do gravador: so atua com um take tocando (+12 dB = 4x), e nao mexe no som ao vivo
+    { const std::string dir = (std::filesystem::temp_directory_path() / "pb_board_rec2").string(); std::error_code ec; std::filesystem::remove_all(dir, ec);
+      Board b; b.prepare(FS, 256); CHECK(b.prepareRecorder(dir)); b.guard.enabled = false; std::vector<float> sig((size_t) (FS * 1.0)); for (size_t i = 0; i < sig.size(); ++i) sig[i] = (float) (0.05 * std::sin(2 * M_PI * 300.0 * (double) i / FS));
+      CHECK(b.recStart()); runBoard(b, sig); b.recStop(); for (int i = 0; i < 400 && !b.recDry.hasTake(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      auto level = [&](float db) { b.recOutDb = db; b.recDry.seekFrame(0); CHECK(b.play()); std::this_thread::sleep_for(std::chrono::milliseconds(150)); std::vector<float> z((size_t) (FS * 0.6), 0.f); auto o = runBoard(b, z); b.stopAll(); double s2 = 0; for (size_t i = 12000; i < o.size(); ++i) s2 += (double) o[i] * o[i]; return 10 * std::log10(s2 / (double) (o.size() - 12000) + 1e-20); };
+      const double l0 = level(0.f), l12 = level(12.f), lm12 = level(-12.f); std::printf("volume do gravador: take tocando a 0 dB = %.1f dBFS | +12 dB = %.1f (dif %.1f) | -12 dB = %.1f (dif %.1f)\n", l0, l12, l12 - l0, lm12, lm12 - l0);
+      CHECK(std::fabs((l12 - l0) - 12.0) < 0.6 && std::fabs((lm12 - l0) + 12.0) < 0.6);
+      std::this_thread::sleep_for(std::chrono::milliseconds(50)); std::vector<float> live(sig.begin(), sig.begin() + 24000); b.recOutDb = 12.f; auto lo = runBoard(b, live); double d = 0; for (size_t i = 6000; i < lo.size(); ++i) d = std::max(d, (double) std::fabs(lo[i] - live[i])); std::printf("  ao vivo (sem take tocando) com volume do gravador em +12 dB: diferenca maxima %.6f\n", d); CHECK(d < 1e-6); std::filesystem::remove_all(dir, ec); }
     std::printf(fails ? "%d falha(s)\n" : "guard: todos os testes passaram\n", fails);
     return fails != 0;
 }
