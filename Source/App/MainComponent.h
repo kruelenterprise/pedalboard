@@ -8,6 +8,7 @@
 #include "Board/PluginHost.h"
 #include "Board/State.h"
 #include "Editor.h"
+#include "GatePanel.h"
 #include "ProductPanels.h"
 #include "HelpText.h"
 #include <map>
@@ -293,6 +294,7 @@ public:
     void slotsForTest(int n, int fill) { nSlotsUi = n; int k = 0; for (auto& e : pb::effects()) { if (k >= fill) break; board.insert(k == 0 ? 0 : (k == 1 ? n - 1 : 3), e.make()); ++k; } }
     void insertForTest(const juce::String& id, int slot) { if (auto* e = pb::findEffect(id)) board.insert(slot, e->make()); }
     void openEditorForTest(int slot) { openEditor(slot); }
+    void openGateForTest() { if (auto* nf = dynamic_cast<NativeFrame*>(editor.get())) nf->showGate(); }
     void referenceForTest(const juce::File& f) { if (strip) { strip->setReferenceSync(f); } }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
 
@@ -645,21 +647,26 @@ private:
             power.setClickingTogglesState(true); power.setToggleState(!p.bypass.load(), juce::dontSendNotification); power.setColour(juce::TextButton::buttonOnColourId, pbui::on.darker(0.3f)); power.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff4a2a2a));
             power.onClick = [this] { pedal.bypass.store(!power.getToggleState()); updatePower(); }; addAndMakeVisible(power); updatePower();
             close.setButtonText("FECHAR"); close.onClick = std::move(closeCb); addAndMakeVisible(close); addAndMakeVisible(*content); startTimerHz(10);
+            if (auto* vp = dynamic_cast<pb::ValoriaPedal*>(&p)) {   // VALORIA: painel SMART GATE / TIGHT
+                gatePanel = std::make_unique<pbui::GatePanel>(*vp); gateBtn.setButtonText("GATE / TIGHT"); gateBtn.setClickingTogglesState(true); gateBtn.setColour(juce::TextButton::buttonOnColourId, pbui::accent.darker(0.3f));
+                gateBtn.setTooltip(juce::String::fromUTF8("SMART GATE (detector de nota x ruido, com LEARN NOISE) e TIGHT (corta graves antes da distor\xc3\xa7\xc3\xa3o).")); gateBtn.onClick = [this] { gatePanel->setVisible(gateBtn.getToggleState()); resized(); };
+                addAndMakeVisible(gateBtn); addChildComponent(*gatePanel); }
             qIdx = p.indexOf("quality");   // VALORIA: QUALITY (zero latencia / 2x / 4x) na barra da moldura
             if (qIdx >= 0) { auto opts = juce::StringArray::fromTokens(p.desc(qIdx).choices, "|", ""); for (int i = 0; i < opts.size(); ++i) quality.addItem("QUALITY: " + opts[i], i + 1); quality.setSelectedId((int) p.get(qIdx) + 1, juce::dontSendNotification);
                 quality.onChange = [this] { pedal.set(qIdx, (float) (quality.getSelectedId() - 1)); }; quality.setTooltip(juce::String::fromUTF8("QUALITY: ZERO LATENCY = 0 ms, sem oversampling (mais aliasing na distor\xc3\xa7\xc3\xa3o pesada). LIVE 2x = ~0,12 ms, bem menos aliasing. PERFORMANCE 4x = ~0,33 ms, o mais limpo (usa mais CPU).")); addAndMakeVisible(quality); }
         }
+        void showGate() { if (gatePanel) { gateBtn.setToggleState(true, juce::dontSendNotification); gatePanel->setVisible(true); resized(); } }   // so para a captura de teste
         ~NativeFrame() override { content.reset(); }                // o painel grava o estado final nos parametros ao ser destruido
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f); }
         void resized() override {
-            auto r = getLocalBounds().reduced(10); auto bar = r.removeFromTop(40); close.setBounds(bar.removeFromRight(100)); bar.removeFromRight(10); power.setBounds(bar.removeFromRight(76)); if (qIdx >= 0) { bar.removeFromRight(10); quality.setBounds(bar.removeFromRight(260)); } titleLabel.setBounds(bar);
+            auto r = getLocalBounds().reduced(10); auto bar = r.removeFromTop(40); close.setBounds(bar.removeFromRight(100)); bar.removeFromRight(10); power.setBounds(bar.removeFromRight(76)); if (qIdx >= 0) { bar.removeFromRight(10); quality.setBounds(bar.removeFromRight(260)); } if (gatePanel) { bar.removeFromRight(10); gateBtn.setBounds(bar.removeFromRight(130)); gatePanel->setBounds(getWidth() - pbui::GatePanel::kW - 14, 56, pbui::GatePanel::kW, pbui::GatePanel::kH); gatePanel->toFront(false); } titleLabel.setBounds(bar);
             r.removeFromTop(6); int w = r.getWidth(), h = (int) (w / aspect); if (h > r.getHeight()) { h = r.getHeight(); w = (int) (h * aspect); }
             content->setBounds(r.withSizeKeepingCentre(w, h));
         }
     private:
         void timerCallback() override { if (qIdx >= 0 && quality.getSelectedId() != (int) pedal.get(qIdx) + 1) quality.setSelectedId((int) pedal.get(qIdx) + 1, juce::dontSendNotification); const bool on = !pedal.bypass.load(); if (power.getToggleState() != on) { power.setToggleState(on, juce::dontSendNotification); updatePower(); } }   // BYPASS dentro do painel tambem atualiza aqui
         void updatePower() { power.setButtonText(power.getToggleState() ? "ON" : "OFF"); repaint(); }
-        pb::Pedal& pedal; std::unique_ptr<juce::Component> content; double aspect; juce::Label titleLabel; juce::TextButton power, close; juce::ComboBox quality; int qIdx = -1;
+        pb::Pedal& pedal; std::unique_ptr<juce::Component> content; double aspect; juce::Label titleLabel; juce::TextButton power, close; juce::ComboBox quality; int qIdx = -1; juce::TextButton gateBtn; std::unique_ptr<pbui::GatePanel> gatePanel;
     };
 
     // Painel de ajustes: interface de audio/MIDI, canal de entrada da guitarra e ganho de entrada.

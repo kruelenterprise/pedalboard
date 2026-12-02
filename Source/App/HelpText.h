@@ -40,6 +40,11 @@ inline const char* kHelpText = u8R"(PEDAL BOARD - AJUDA
 - Com a chave da IA (engrenagem) a IA monta a cadeia usando SO os efeitos e parametros deste app, limitados as faixas de cada controle. Sem chave (ou em modo offline) usa um plano offline simples por palavras-chave e medidas. Antes de aplicar, mostra o resultado e pergunta; a cadeia anterior pode ser recuperada em engrenagem > Desfazer.
 - So saem do computador: o seu texto, cerca de 25 numeros medidos e a lista de efeitos. O audio NUNCA e enviado. Ele descreve a musica inteira (nao so a guitarra): e uma orientacao, nao um clone do timbre.
 
+4d) VALORIA: QUALITY, SMART GATE E TIGHT (botoes na barra do painel do VALORIA)
+- QUALITY: ZERO LATENCY (0 ms, mais aliasing), LIVE 2x (~0,12 ms, padrao) ou PERFORMANCE 4x (~0,33 ms, o mais limpo, mais CPU).
+- GATE / TIGHT: o SMART GATE decide por NIVEL e por TONALIDADE (uma nota tem periodo, o chiado nao), entao pode segurar aberta uma nota que ja caiu abaixo do chiado. LEARN NOISE: guitarra MUDA, clique e em 1,5 s o limiar e ajustado sozinho. TONE HOLD: quanto segura a nota (0 = so nivel). HUM: 50/60 Hz, ligue se ha zumbido de rede (sem isso o hum engana o detector). HOLD/RELEASE/RANGE: tempos e profundidade. TIGHT: corta graves antes da distorcao.
+- Medido so em sinais sinteticos (chiado branco + hum + nota); ruido real de captador/amplificador pode pedir ajuste. Se o gate nao fechar, ligue HUM; se cortar nota, suba RELEASE/HOLD ou o TONE HOLD.
+
 5) SUSTAIN: COMO FUNCIONA
 O SUSTAIN e um compressor mais um motor de sustain. Os tres botoes de modo sao LIGA/DESLIGA (um de cada vez; apertar o que esta aceso desliga o sustain e fica so o compressor):
 - INFINITE SUSTAIN (padrao): prolonga a nota que voce tocou, sem pedal, sem loop e sem sampler. E so ganho automatico: enquanto a nota decai, o volume e mantido; o ataque da palhetada passa natural. O NOISE GATE e o PISO: acima dele o volume e mantido, abaixo dele a nota se apaga suavemente em cerca de meio segundo (nao e uma porta cortando). Para a nota durar MAIS, baixe o NOISE GATE (entra mais chiado); para menos chiado, suba. TAIL = ate quanto o ganho pode subir; SUSTAIN LEVEL = volume; TONE = escurece. A duracao e a faixa entre o nivel da nota e o piso dividida pela queda natural da corda (ex.: nota a -16 dBFS, piso -62 dB, queda de 8 dB/s = uns 5 s).

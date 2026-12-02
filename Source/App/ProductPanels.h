@@ -79,7 +79,7 @@ public:
     ValoriaHost(pb::ValoriaPedal& p, std::function<bool()> bypassed, std::function<void()> toggleBypass) : pedal(p) {
         panel = std::make_unique<pbvaloria::MainComponent>(true);
         panel->setEmbedded(true); panel->onBypassToggle = std::move(toggleBypass); panel->isBypassed = std::move(bypassed);
-        pedal.refreshEngine(); panel->importFromEngine(pedal.engineRef());
+        pedal.refreshEngine(); { valoria::PedalEngine shown; pedal.exportToEngine(shown); panel->importFromEngine(shown); }   // mostra o limiar de gate real (o motor do pedal tem o gate desligado)
         addAndMakeVisible(*panel); startTimerHz(20);
     }
     ~ValoriaHost() override { stopTimer(); sync(); }

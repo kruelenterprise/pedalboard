@@ -6,7 +6,7 @@
 namespace pbui {
 const juce::Colour ink(0xff0b0c0d), panel(0xff16181a), edge(0xff3a3d40), text(0xffe9e6df), dim(0xff8d9094), accent(0xffff9a1f), on(0xff4cd17a);
 
-class ParamRow : public juce::Component {
+class ParamRow : public juce::Component, public juce::SettableTooltipClient {
 public:
     ParamRow(pb::Pedal& p, int idx) : pedal(p), index(idx) {
         const auto& d = p.desc(idx); label.setText(d.name, juce::dontSendNotification); label.setColour(juce::Label::textColourId, text); label.setFont(juce::FontOptions(14.f)); addAndMakeVisible(label);
@@ -32,6 +32,12 @@ public:
         label.setBounds(r.removeFromLeft(190)); (d.kind == pb::Kind::Continuous ? static_cast<juce::Component&>(slider) : static_cast<juce::Component&>(combo)).setBounds(r.reduced(0, 2));
     }
     static constexpr int kHeight = 28;
+    void refreshFromPedal() {   // o valor pode mudar por fora (ex.: LEARN NOISE)
+        const auto& d = pedal.desc(index); const float v = pedal.get(index);
+        if (d.kind == pb::Kind::Continuous) { if (!slider.isMouseButtonDown() && std::fabs((float) slider.getValue() - v) > 1e-4f) slider.setValue(v, juce::dontSendNotification); }
+        else if (d.kind == pb::Kind::Toggle) toggle.setToggleState(v >= 0.5f, juce::dontSendNotification); else if (combo.getSelectedId() != (int) v + 1) combo.setSelectedId((int) v + 1, juce::dontSendNotification);
+    }
+    void setTip(const juce::String& t) { label.setTooltip(t); slider.setTooltip(t); toggle.setTooltip(t); combo.setTooltip(t); setTooltip(t); }
 private:
     pb::Pedal& pedal; int index;
     juce::Label label; juce::Slider slider; juce::ToggleButton toggle; juce::ComboBox combo;
