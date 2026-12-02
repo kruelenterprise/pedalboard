@@ -10,6 +10,7 @@
 #include "Editor.h"
 #include "GatePanel.h"
 #include "BrandLook.h"
+#include "Pickers.h"
 #include "ProductPanels.h"
 #include "HelpText.h"
 #include <map>
@@ -66,7 +67,10 @@ public:
         deviceManager.addChangeListener(this);      // qualquer mudanca de dispositivo/canal e salva na hora
         board.prepareRecorder(dataFile("recorder").getFullPathName());           // takes do gravador da cadeia (DRY/WET); persistem fora do app
         pbui::Strip::Hooks h; h.flash = [this](const juce::String& t, int ms) { flash(t, ms); }; h.repaint = [this] { repaint(); }; h.dialogParent = [this]() -> juce::Component* { return this; };
-        h.cover = [this](juce::Graphics& g, pbui::R r) { cover(g, r); }; h.openSetup = [this] { openSetup(); };
+        h.cover = [this](juce::Graphics& g, pbui::R r) { cover(g, r); };
+        h.openOverlay = [this](std::unique_ptr<juce::Component> c, pbui::R b) { closeEditor(); editor = std::move(c); editorBounds = b; addAndMakeVisible(*editor); resized(); search.setVisible(false); if (editor) editor->toFront(true); };
+        h.closeOverlay = [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); };
+        h.pickFile = [this](pbui::FilePicker::Options o, std::function<void(juce::File)> cb) { pickFileOverlay(std::move(o), std::move(cb)); };
         h.chainReplaced = [this] { closeEditor(); currentSnap = -1; baseState.clear(); pendingSnapState.clear(); };   // snapshot aceso e desligado (nao alterado) para nao ser sobrescrito pelo auto-salvar
         strip = std::make_unique<pbui::Strip>(board, dataFile("x").getParentDirectory(), h); addAndMakeVisible(strip->request);
         loadTimbre(); resized(); startTimerHz(30);
@@ -296,6 +300,8 @@ public:
     void slotsForTest(int n, int fill) { nSlotsUi = n; int k = 0; for (auto& e : pb::effects()) { if (k >= fill) break; board.insert(k == 0 ? 0 : (k == 1 ? n - 1 : 3), e.make()); ++k; } }
     void insertForTest(const juce::String& id, int slot) { if (auto* e = pb::findEffect(id)) board.insert(slot, e->make()); }
     void openEditorForTest(int slot) { openEditor(slot); }
+    void pickerForTest(const juce::File& dir) { pbui::FilePicker::Options o; o.title = juce::String::fromUTF8("Escolha a m\xc3\xbasica ou \xc3\xa1udio de refer\xc3\xaancia"); o.patterns = "*.mp3;*.wav;*.flac;*.aif;*.aiff;*.aifc;*.ogg"; o.start = dir; pickFileOverlay(o, nullptr); }
+    void takesForTest(const std::vector<juce::File>& wavs, bool ask) { if (!strip) return; for (auto& f : wavs) strip->testImport(f); strip->testOpenTakes(ask); }
     void openGateForTest() { if (auto* nf = dynamic_cast<NativeFrame*>(editor.get())) nf->showGate(); }
     void referenceForTest(const juce::File& f) { if (strip) { strip->setReferenceSync(f); } }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
@@ -546,10 +552,15 @@ private:
         page = 0; pageChanged(); flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1), 3000);   // volta para a cadeia: o pedal aparece no slot
     }
     // ---- campo ADICIONAR EFEITO: carrega um plugin VST3/AU escolhido pelo usuario
+    void pickFileOverlay(pbui::FilePicker::Options o, std::function<void(juce::File)> cb) {   // seletor de arquivos do app, sobre a interface
+        auto done = [this, cb](juce::File f) { juce::MessageManager::callAsync([this, cb, f] { closeEditor(); if (cb) cb(f); }); };
+        closeEditor(); editor = std::make_unique<pbui::FilePicker>(std::move(o), done); editorBounds = { 336, 250, 1306, 640 }; addAndMakeVisible(*editor); resized(); search.setVisible(false); editor->grabKeyboardFocus();
+    }
     void startAddExternal() {
-        chooser = std::make_unique<juce::FileChooser>("Escolha o efeito (arquivo .vst3 ou .component)", juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.vst3;*.component", false);
-        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories, [this](const juce::FileChooser& fc) {
-            const auto f = fc.getResult(); if (f == juce::File()) return;
+        pbui::FilePicker::Options o; o.title = juce::String::fromUTF8("Escolha o efeito (plugin .vst3 ou .component)"); o.primary = "ADICIONAR"; o.patterns = "*.vst3;*.component"; o.dirsAsFiles = true;
+        const juce::File vst3("/Library/Audio/Plug-Ins/VST3"); o.start = vst3.isDirectory() ? vst3 : juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+        pickFileOverlay(o, [this](juce::File f) {
+            if (f == juce::File()) return;
             juce::String err; auto found = external.scan(f, err);
             if (found.isEmpty()) { flash(err.toUpperCase(), 6000); return; }
             juce::PopupMenu m; m.addSectionHeader("Em que categoria fica " + found[0].name + "?");
