@@ -79,3 +79,36 @@ if(PEDALBOARD_BUILD_APP)
   target_compile_definitions(PedalBoard PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1)
   target_link_libraries(PedalBoard PRIVATE pedalboard_host pedalboard_skin juce::juce_audio_utils juce::juce_gui_basics juce::juce_recommended_config_flags)
 endif()
+
+# Plugins (VST3 em todos os sistemas, AU no macOS, mais o app Standalone do plugin). Piloto: VALORIA.
+#   cmake -B build-plugins -DPEDALBOARD_BUILD_PLUGINS=ON && cmake --build build-plugins --target ValoriaPlugin_VST3
+option(PEDALBOARD_BUILD_PLUGINS "Compila os plugins VST3/AU/Standalone (piloto: VALORIA)" OFF)
+if(PEDALBOARD_BUILD_PLUGINS)
+  juce_add_binary_data(valoria_plugin_skin SOURCES external/valoria/Assets/OfficialSkin.png external/valoria/Assets/ValveOff.png external/valoria/Assets/ValveHot.png external/valoria/Assets/BoostOff.png)
+  set(_valoria_formats VST3 Standalone)
+  if(APPLE)
+    list(APPEND _valoria_formats AU)
+  endif()
+  juce_add_plugin(ValoriaPlugin
+    PRODUCT_NAME "ED AUDIO VALORIA"
+    COMPANY_NAME "Kruel Enterprise"
+    BUNDLE_ID com.kruelenterprise.valoria
+    PLUGIN_MANUFACTURER_CODE Kent
+    PLUGIN_CODE Vlra
+    FORMATS ${_valoria_formats}
+    IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
+    VST3_CATEGORIES Fx Distortion
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "O VALORIA precisa da entrada de audio da sua interface para processar a guitarra.")
+  target_sources(ValoriaPlugin PRIVATE Plugins/Valoria/ValoriaProcessor.cpp)
+  target_include_directories(ValoriaPlugin PRIVATE Source Plugins/Valoria external/valoria/Source external/guitarpreamp/Source)
+  target_compile_definitions(ValoriaPlugin PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+  # Teste: carrega o .vst3 como um host (JUCE) e confere som, automacao, estado, bypass, latencia e janela.
+  add_executable(test_valoria_plugin Tests/test_valoria_plugin.cpp)
+  target_link_libraries(test_valoria_plugin PRIVATE pedalboard_host)
+  add_dependencies(test_valoria_plugin ValoriaPlugin_VST3)
+  add_test(NAME valoria_plugin COMMAND test_valoria_plugin "$<TARGET_PROPERTY:ValoriaPlugin_VST3,JUCE_PLUGIN_ARTEFACT_FILE>")
+  target_link_libraries(ValoriaPlugin PRIVATE valoria_plugin_skin juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_basics juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+endif()
