@@ -74,6 +74,7 @@ public:
     bool up(juce::Point<float> p, const juce::MouseEvent&) {
         if (knob >= 0) { knob = -1; return true; } if (barDrag) { barDrag = false; return true; }
         for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) { recButton(i); return true; }
+        if (kRecDownload.contains(p)) { downloadTake(); return true; }
         if (kRecFolder.contains(p)) { openTakes(); return true; } if (kRecTrash.contains(p)) { if (board.recDry.hasTake() && !board.recording()) openTakes(true); else hk.flash(juce::String::fromUTF8("N\xc3\x83O H\xc3\x81 TAKE PARA APAGAR"), 2500); return true; }
         if (R(1134.f, 160.f, 24.f, 24.f).contains(p) && refFile != juce::File() && !busy) { clearReference(); return true; } if (kLtUpload.contains(p)) { chooseReference(); return true; } if (kLtGo.contains(p)) { analyseAndCreate(); return true; } if (kLtGear.contains(p)) { gearMenu(); return true; }
         return false;
@@ -90,6 +91,7 @@ public:
         if (kRecVol.contains(p)) return juce::String::fromUTF8("VOLUME DE SA\xc3\x8d" "DA DO GRAVADOR: s\xc3\xb3 do take que est\xc3\xa1 tocando (o som ao vivo continua pelo INPUT/OUTPUT). Todo apagado = MUDO; todo aceso = +12 dB; 0 dB fica a 83 %. Arraste para cima/baixo; duplo clique volta a 0 dB. Acima de 0 dB o pico pode cortar.");
         if (kRecWave.contains(p)) return juce::String::fromUTF8("Forma de onda do take. Clique para ir a esse ponto.");
         if (kRecBar.contains(p)) return juce::String::fromUTF8("Posi\xc3\xa7\xc3\xa3o no take. Arraste para avan\xc3\xa7" "ar ou voltar.");
+        if (kRecDownload.contains(p)) return juce::String::fromUTF8("BAIXAR: salva o take selecionado (WAV 24 bits, com a cadeia/WET) direto na pasta Downloads. Para escolher outra pasta ou baixar o DRY, use o painel de takes (pasta).");
         if (kRecFolder.contains(p)) return juce::String::fromUTF8("Takes: abre o painel para escolher, ouvir, importar WAV, exportar DRY/WET, modo de reprodu\xc3\xa7\xc3\xa3o e apagar.");
         if (kRecTrash.contains(p)) return juce::String::fromUTF8("Apagar o take selecionado (confirma na linha do painel de takes).");
         if (kRecTime.contains(p)) return juce::String::fromUTF8("Tempo atual / dura\xc3\xa7\xc3\xa3o m\xc3\xa1xima da grava\xc3\xa7\xc3\xa3o (10 min).");
@@ -105,6 +107,7 @@ public:
     // ---------------------------------------------------------------- LEARN TONE (publico para testes manuais)
     void testImport(const juce::File& f) { board.recDry.importWav(f.getFullPathName().toStdString(), f.getFileNameWithoutExtension().toStdString()); board.recDry.refreshPeaks(); }   // so para capturas de teste
     void testOpenTakes(bool ask) { openTakes(ask); }
+    void testDownload() { downloadTake(); }   // so para verificacao automatica
     bool hasUndo() const { return undoState.isNotEmpty(); }
     juce::String lastPlanNotes;
 
@@ -158,6 +161,10 @@ private:
         g.setColour(pbui::orange); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth() * (float) fr, 3.f, 1.5f); g.setColour(juce::Colour(0xfff3ece0)); g.fillEllipse(kRecBar.getX() + kRecBar.getWidth() * (float) fr - 6.f, kRecBar.getCentreY() - 6.f, 12.f, 12.f);
         auto mark = [&](int i, bool on) { if (!on) return; g.setColour(pbui::orange.withAlpha(0.22f)); g.fillRoundedRectangle(kRecBtn[i], 8.f); g.setColour(pbui::orange); g.drawRoundedRectangle(kRecBtn[i].reduced(1.f), 8.f, 2.4f); };
         mark(0, rec); mark(1, st == prismrec::State::Play); mark(2, st == prismrec::State::Paused); mark(4, ar.loopEnabled());
+        { const bool can = board.recorderReady() && !rec && ar.hasTake(); hk.cover(g, kRecDownload.expanded(1.f)); const auto b = kRecDownload.reduced(1.f);
+          g.setColour(juce::Colour(0xff0c0d0f)); g.fillRoundedRectangle(b, 7.f); g.setColour(can ? pbui::orange : juce::Colour(0xff4a4d50)); g.drawRoundedRectangle(b, 7.f, 1.6f);
+          const auto c = b.getCentre(); juce::Path ic; ic.startNewSubPath(c.x, c.y - 9.f); ic.lineTo(c.x, c.y + 3.f); ic.startNewSubPath(c.x - 6.f, c.y - 3.f); ic.lineTo(c.x, c.y + 3.f); ic.lineTo(c.x + 6.f, c.y - 3.f);
+          ic.startNewSubPath(c.x - 9.f, c.y + 7.f); ic.lineTo(c.x + 9.f, c.y + 7.f); g.strokePath(ic, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
         if (!board.recorderReady()) { g.setColour(juce::Colour(0xb00b0c0d)); g.fillRoundedRectangle(kRecPanel.reduced(6.f), 10.f); g.setColour(pbui::dim); g.setFont(juce::FontOptions(13.f)); g.drawText(juce::String::fromUTF8("gravador indispon\xc3\xadvel (sem \xc3\xa1udio)"), kRecPanel, juce::Justification::centred); }
         else if (st == prismrec::State::Error) { g.setColour(juce::Colour(0xffff5a4a)); g.setFont(juce::FontOptions(12.f)); g.drawText(juce::String(ar.lastError()), R(kRecPanel.getX() + 300.f, 92.f, 300.f, 18.f), juce::Justification::centredRight); }
     }
@@ -205,6 +212,19 @@ private:
         o.defaultName = juce::File::createLegalFileName(nm.isEmpty() ? juce::String("take") : nm) + (wet ? "_WET.wav" : "_DRY.wav");
         hk.pickFile(o, [this, wet, id](juce::File f) { if (f != juce::File()) { auto a = alive; auto* rr = wet ? &board.recWet : &board.recDry; const auto path = f.getFullPathName().toStdString();
             std::thread([this, a, rr, id, path, name = f.getFileName()] { const bool ok = rr->exportDry(id, path, 24); juce::MessageManager::callAsync([this, a, ok, name] { if (*a) hk.flash(ok ? juce::String::fromUTF8("EXPORTADO: ") + name : juce::String::fromUTF8("N\xc3\x83O FOI POSS\xc3\x8d" "VEL EXPORTAR"), 4000); }); }).detach(); } openTakes(); });
+    }
+    // BAIXAR: grava o take selecionado como WAV 24 bits direto em ~/Downloads (sem janela). Usa o WET (som final com a cadeia); se so houver DRY (take importado), baixa o DRY.
+    void downloadTake() {
+        if (board.recording()) { hk.flash(juce::String::fromUTF8("PARE A GRAVA\xc3\x87\xc3\x83O ANTES DE BAIXAR"), 2500); return; }
+        const bool wet = board.recWet.hasTake(); auto& r = wet ? board.recWet : board.recDry;
+        if (!r.hasTake()) { hk.flash(juce::String::fromUTF8("N\xc3\x83O H\xc3\x81 TAKE PARA BAIXAR: grave (REC) ou importe um WAV"), 3500); return; }
+        const auto id = r.selectedId(); const auto nm = juce::String(r.current().name);
+        auto dl = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Downloads"); dl.createDirectory();
+        const auto stem = juce::File::createLegalFileName(nm.isEmpty() ? juce::String("take") : nm) + (wet ? "_WET" : "_DRY");
+        auto f = dl.getChildFile(stem + ".wav"); for (int n = 2; f.exists() && n < 1000; ++n) f = dl.getChildFile(stem + " (" + juce::String(n) + ").wav");   // nunca sobrescreve
+        auto a = alive; auto* rr = &r; const auto path = f.getFullPathName().toStdString(); hk.flash(juce::String::fromUTF8("BAIXANDO..."), 1500);
+        std::thread([this, a, rr, id, path, name = f.getFileName()] { const bool ok = rr->exportDry(id, path, 24);
+            juce::MessageManager::callAsync([this, a, ok, name] { if (*a) hk.flash(ok ? juce::String::fromUTF8("BAIXADO NA PASTA DOWNLOADS: ") + name : juce::String::fromUTF8("N\xc3\x83O FOI POSS\xc3\x8d" "VEL BAIXAR"), 5000); }); }).detach();
     }
     // Apaga takes (DRY e o WET de mesmo nome). A confirmacao e feita NA LINHA do painel de takes (2 toques), nao em janela de sistema.
     void deleteList(const std::vector<prismrec::Take>& list) {

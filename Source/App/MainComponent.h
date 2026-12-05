@@ -27,7 +27,7 @@ inline const R kSnapRect[6] = { { 358, 781, 139, 57 }, { 515, 781, 139, 57 }, { 
 inline const R kAddBtn(776, 630, 343, 47), kGrid(336, 296, 1300, 418);
 // faixa superior
 inline const R kInKnob(73, 129, 76, 76), kOutKnob(1524, 129, 76, 76), kInMeter(170, 108, 28, 108), kOutMeter(1474, 108, 28, 108);
-inline const R kRecPanel(226, 92, 604, 140), kRecDot(268, 107, 22, 22), kRecTime(330, 138, 150, 18), kRecWave(519, 143, 171, 61), kRecVol(692, 141, 48, 66), kRecBar(258, 207, 480, 18), kRecFolder(760, 113, 45, 35), kRecTrash(760, 157, 45, 35);
+inline const R kRecPanel(226, 92, 604, 140), kRecDot(268, 107, 22, 22), kRecTime(330, 138, 150, 18), kRecWave(519, 143, 171, 61), kRecVol(692, 141, 48, 66), kRecBar(258, 207, 480, 18), kRecFolder(760, 113, 45, 35), kRecDownload(760, 196, 45, 32), kRecTrash(760, 157, 45, 35);
 inline const R kRecBtn[5] = { { 258, 165, 44, 38 }, { 309, 165, 44, 38 }, { 360, 165, 43, 38 }, { 410, 165, 44, 38 }, { 460, 165, 44, 38 } };   // REC, PLAY, PAUSE, STOP, LOOP
 inline const R kLtPanel(850, 94, 600, 136), kLtRequest(940, 130, 500, 22), kLtUpload(865, 155, 301, 60), kLtGo(1187, 164, 195, 45), kLtGear(1395, 164, 42, 42);
 inline const R kInfoRect(1330, 772, 305, 94), kHintRect(655, 742, 980, 24);
@@ -301,6 +301,7 @@ public:
     void insertForTest(const juce::String& id, int slot) { if (auto* e = pb::findEffect(id)) board.insert(slot, e->make()); }
     void openEditorForTest(int slot) { openEditor(slot); }
     void pickerForTest(const juce::File& dir) { pbui::FilePicker::Options o; o.title = juce::String::fromUTF8("Escolha a m\xc3\xbasica ou \xc3\xa1udio de refer\xc3\xaancia"); o.patterns = "*.mp3;*.wav;*.flac;*.aif;*.aiff;*.aifc;*.ogg"; o.start = dir; pickFileOverlay(o, nullptr); }
+    void downloadForTest() { if (strip) strip->testDownload(); }
     void takesForTest(const std::vector<juce::File>& wavs, bool ask) { if (!strip) return; for (auto& f : wavs) strip->testImport(f); strip->testOpenTakes(ask); }
     void openGateForTest() { if (auto* nf = dynamic_cast<NativeFrame*>(editor.get())) nf->showGate(); }
     void referenceForTest(const juce::File& f) { if (strip) { strip->setReferenceSync(f); } }
