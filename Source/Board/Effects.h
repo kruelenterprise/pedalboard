@@ -16,12 +16,12 @@
 
 namespace pb {
 
-enum class Category { Dynamics, Distortion, Equalizers, Amplifiers, Cabinets, Delay, Reverb, Modulation, Pitch, Filters, Routing, Utilities };
+enum class Category { Dynamics, Distortion, Equalizers, Preamps, Cabinets, Delay, Reverb, Modulation, Pitch, Filters, Routing, Utilities, Amplifiers };   // Amplifiers fica no fim: o numero salvo das categorias dos plugins externos nao muda
 inline const char* categoryName(Category c) {
-    static const char* n[] = { "DYNAMICS", "DISTORTION", "EQUALIZERS", "AMPLIFIERS", "CABINETS & IR", "DELAY", "REVERB", "MODULATION", "PITCH", "FILTERS", "ROUTING", "UTILITIES" };
+    static const char* n[] = { "DYNAMICS", "DISTORTION", "EQUALIZERS", "PREAMPS", "CABINETS & IR", "DELAY", "REVERB", "MODULATION", "PITCH", "FILTERS", "ROUTING", "UTILITIES", "AMPLIFIERS" };
     return n[(int) c];
 }
-constexpr int kNumCategories = 12;
+constexpr int kNumCategories = 13;
 
 struct EffectInfo {
     std::string id, name, subtitle; Category category = Category::Utilities;
@@ -43,11 +43,11 @@ private:
         items.push_back({ "valoria", "VALORIA", "TUBE MULTI-DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValoriaPedal()); }, false });
         items.push_back({ "equalizer", "MORPH-EQ", "VACUUM TUBE PARAMETRIC EQ", Category::Equalizers, [] { return std::unique_ptr<Pedal>(new EqPedal()); }, false });
         items.push_back({ "gate", "PRECISION GATE", "NOISE GATE & SUPPRESSOR", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new GatePedal()); }, false });
-        items.push_back({ "valve", "VALVE ARCHITECT", "ADVANCED GUITAR TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new ValvePedal()); }, false });
-        items.push_back({ "bass", "VALVE ARCHITECT BASS", "ADVANCED BASS TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new BassPedal()); }, false });
+        items.push_back({ "valve", "VALVE ARCHITECT", "ADVANCED GUITAR TUBE PREAMP", Category::Preamps, [] { return std::unique_ptr<Pedal>(new ValvePedal()); }, false });
+        items.push_back({ "bass", "VALVE ARCHITECT BASS", "ADVANCED BASS TUBE PREAMP", Category::Preamps, [] { return std::unique_ptr<Pedal>(new BassPedal()); }, false });
         items.push_back({ "prism", "PRISM", "MULTIDIMENSIONAL VALVE CHORUS", Category::Modulation, [] { return std::unique_ptr<Pedal>(new PrismPedal()); }, false });
         items.push_back({ "aether", "AETHER", "HYBRID MULTIDIMENSIONAL VALVE REVERB", Category::Reverb, [] { return std::unique_ptr<Pedal>(new AetherPedal()); }, false });
-        items.push_back({ "vocal", "VALVE ARCHITECT VOCAL", "ADVANCED VOCAL TUBE PREAMP", Category::Amplifiers, [] { return std::unique_ptr<Pedal>(new VocalPedal()); }, false });
+        items.push_back({ "vocal", "VALVE ARCHITECT VOCAL", "ADVANCED VOCAL TUBE PREAMP", Category::Preamps, [] { return std::unique_ptr<Pedal>(new VocalPedal()); }, false });
     }
     std::vector<EffectInfo> items;
 };

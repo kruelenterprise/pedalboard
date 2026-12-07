@@ -21,7 +21,7 @@ namespace pbui {
 using R = juce::Rectangle<float>;
 // Geometria medida nos pixels da arte nova (1672 x 941): barra de navegacao, faixa INPUT | RECORDER | LEARN TONE | OUTPUT, lista, cadeia, snapshots.
 inline const R kNav[5] = { { 491, 18, 230, 51 }, { 755, 18, 259, 51 }, { 1051, 18, 167, 51 }, { 1255, 18, 171, 51 }, { 1457, 18, 170, 51 } };   // PEDALBOARD, LIBRARY, PRESETS, SETLISTS, SETUP
-inline constexpr float kRowY[13] = { 330, 370, 405, 439, 474, 508, 542, 576, 610, 644, 680, 715, 753 };                                         // ALL + 12 categorias
+inline constexpr float kRowY[14] = { 330, 370, 405, 439, 474, 508, 542, 576, 610, 644, 680, 715, 753, 791 };                                         // ALL + 13 categorias (a 13a, AMPLIFIERS, e desenhada pelo codigo)
 inline const R kSlotRect[6] = { { 439, 365, 151, 203 }, { 630, 365, 151, 203 }, { 820, 365, 151, 203 }, { 1011, 365, 151, 203 }, { 1201, 365, 151, 203 }, { 1392, 365, 151, 203 } };
 inline const R kSnapRect[6] = { { 358, 781, 139, 57 }, { 515, 781, 139, 57 }, { 672, 781, 140, 57 }, { 829, 781, 140, 57 }, { 987, 781, 139, 57 }, { 1145, 781, 142, 57 } };
 inline const R kAddBtn(776, 630, 343, 47), kGrid(336, 296, 1300, 418);
@@ -321,7 +321,7 @@ private:
     void cover(juce::Graphics& g, pbui::R r) { g.setColour(sample(page == 0 ? skinBoard : skinLib, r)); g.fillRect(r); }
     int hitRowIndex(juce::Point<float> p) const {   // -1 = ALL, 0..11 = categoria, -2 = nenhuma
         if (p.x < 44 || p.x > 300) return -2;
-        for (int i = 0; i < 13; ++i) if (std::abs(p.y - pbui::kRowY[i]) < 17.f) return i - 1;
+        for (int i = 0; i < 14; ++i) if (std::abs(p.y - pbui::kRowY[i]) < 17.f) return i - 1;
         return -2;
     }
     int countIn(int cat) const { int n = 0; for (auto& e : pb::effects()) if (cat < 0 || (int) e.category == cat) ++n; return n; }
@@ -370,13 +370,23 @@ private:
 
     // ---- paginas
     void paintLeftList(juce::Graphics& g) {
-        for (int i = 0; i < 13; ++i) {   // contagens reais no lugar das da arte
+        for (int i = 0; i < 14; ++i) {   // contagens reais no lugar das da arte
             const float y = pbui::kRowY[i]; const int cat = i - 1; const bool sel = cat == category;
             if (i == 0) {   // ALL EFFECTS: a arte traz o destaque sempre aceso; aqui e apagado e redesenhado conforme a selecao
                 cover(g, pbui::R(42, y - 22, 260, 44)); drawGridIcon(g, 72.f, y);
                 g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.04f)); g.drawText("ALL EFFECTS", 111, (int) y - 14, 150, 28, juce::Justification::centredLeft);
                 g.drawText("(" + juce::String(countIn(-1)) + ")", 236, (int) y - 14, 52, 28, juce::Justification::centredRight);
             } else {
+                if (cat == (int) pb::Category::Preamps) {   // a arte traz "AMPLIFIERS" nesta linha: apaga e reescreve como PREAMPS (os pre-amps ficam onde estavam)
+                    cover(g, pbui::R(108, y - 11, 140, 22)); g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.04f)); g.drawText("PREAMPS", 112, (int) y - 14, 130, 28, juce::Justification::centredLeft);
+                } else if (cat == (int) pb::Category::Amplifiers) {   // linha nova, sem arte: icone, nome e linha divisoria desenhados aqui
+                    cover(g, pbui::R(42, y - 18, 260, 36)); g.setColour(pbui::text);
+                    g.drawRoundedRectangle(pbui::R(56, y - 9, 32, 18), 3.f, 1.6f);
+                    for (int k = 0; k < 4; ++k) g.fillEllipse(62.f + (float) k * 7.5f, y - 3.f, 4.f, 4.f);
+                    g.drawLine(60.f, y - 5.5f, 84.f, y - 5.5f, 1.2f);
+                    g.setFont(juce::FontOptions(18.f).withKerningFactor(0.04f)); g.drawText("AMPLIFIERS", 116, (int) y - 14, 130, 28, juce::Justification::centredLeft);
+                    g.setColour(pbui::text.withAlpha(0.18f)); g.drawLine(44.f, y + 18.f, 300.f, y + 18.f, 1.f);
+                }
                 cover(g, { 258, y - 13, 36, 26 }); g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(18.f));
                 g.drawText("(" + juce::String(countIn(cat)) + ")", 236, (int) y - 14, 52, 28, juce::Justification::centredRight);
             }
