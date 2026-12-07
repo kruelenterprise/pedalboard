@@ -267,11 +267,17 @@ public:
     float meterIn() const override { return pedal.mIn.load(); } float meterOut() const override { return pedal.mOut.load(); }
     chronosui::RecorderIface* recorder() override { return &rec; }
     juce::File dataDir() const override { return dir; }
+    juce::Image skin(int tab) override { static const std::pair<const char*, int> d[8] = { { BinaryData::chronos_0_jpg, BinaryData::chronos_0_jpgSize }, { BinaryData::chronos_1_jpg, BinaryData::chronos_1_jpgSize }, { BinaryData::chronos_2_jpg, BinaryData::chronos_2_jpgSize }, { BinaryData::chronos_3_jpg, BinaryData::chronos_3_jpgSize }, { BinaryData::chronos_4_jpg, BinaryData::chronos_4_jpgSize }, { BinaryData::chronos_5_jpg, BinaryData::chronos_5_jpgSize }, { BinaryData::chronos_6_jpg, BinaryData::chronos_6_jpgSize }, { BinaryData::chronos_7_jpg, BinaryData::chronos_7_jpgSize } }; return tab < 0 || tab > 7 ? juce::Image() : juce::ImageCache::getFromMemory(d[tab].first, d[tab].second); }
 private:
     struct BoardRec : chronosui::RecorderIface {
         explicit BoardRec(pb::Board& b) : bd(b) {}
         State state() const override { if (!bd.recorderReady()) return Idle; if (bd.recording()) return State::Rec; switch (const_cast<pb::Board&>(bd).active().getState()) { case prismrec::State::Play: return Play; case prismrec::State::Paused: return Paused; case prismrec::State::Error: return Error; default: return Idle; } }
-        void record() override { bd.recStart(); } void stop() override { bd.stopAll(); } void play() override { bd.play(); } void pause() override { bd.pausePlay(); }
+        void record() override { stopAt = 0.0; bd.recStart(); }
+        void stop() override { if (bd.recording() && tailOn.load() && stopAt <= 0.0) stopAt = chronosui::nowSec() + 3.0; else { stopAt = 0.0; bd.stopAll(); } }   // RECORD TAIL: continua gravando ~3 s para captar o fim dos ecos; um segundo STOP encerra na hora
+        void pollTail() { if (stopAt > 0.0 && chronosui::nowSec() >= stopAt) { stopAt = 0.0; bd.stopAll(); } }
+        bool tail() const override { return tailOn.load(); } void setTail(bool b) override { tailOn = b; }
+        void setLoopAB(double a, double b) override { auto& r = bd.active(); const auto t = r.current(); if (t.id.empty()) return; if (b <= a) { r.setLoopAB(0, 0); return; } const double f = sr(); r.setLoopAB(t.start() + (uint64_t) (std::max(0.0, a) * f), t.start() + (uint64_t) (std::max(0.0, b) * f)); }   // o gravador recusa A/B com menos de 100 ms
+        std::atomic<bool> tailOn { false }; double stopAt = 0.0; void play() override { bd.play(); } void pause() override { bd.pausePlay(); }
         void rewind() override { bd.active().rewind(); } void forward() override { bd.active().forward(); }
         void setLoop(bool on) override { bd.recDry.setLoop(on); bd.recWet.setLoop(on); } bool loop() const override { return bd.recDry.loopEnabled(); }
         int source() const override { return bd.playMode.load(); } void setSource(int i) override { bd.playMode = i == 1 ? (int) pb::Board::PlayMode::WetAsRecorded : (int) pb::Board::PlayMode::DryThroughChain; }
@@ -285,7 +291,7 @@ private:
         std::string error() const override { if (!bd.recorderReady()) return "Recorder unavailable: no active audio device"; return bd.active().lastError(); }
         pb::Board& bd;
     };
-    void timerCallback() override { bridge->poll(); }
+    void timerCallback() override { bridge->poll(); rec.pollTail(); }
     pb::ChronosPedal& pedal; BoardRec rec; std::function<bool()> isByp; std::function<void()> doToggle; juce::File dir; std::unique_ptr<chronos::Session> sess; std::unique_ptr<chronos::PedalBridge<pb::ChronosPedal>> bridge; std::unique_ptr<chronosui::ChronosPanel> panel;
 };
 
