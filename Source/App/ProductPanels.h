@@ -12,6 +12,10 @@
 #include "Board/VocalPedal.h"
 #include "Board/PrismPedal.h"
 #include "Board/AetherPedal.h"
+#include "Board/ChronosPedal.h"
+#include "Board/Board.h"
+#include "../../external/delay/Source/Chronos/Bridge.h"
+#include "../../external/delay/Source/ChronosApp/Root.h"   // CHRONOS DELAY: interface propria (repositorio delay, sem copia)
 #include "EQ/EqEngine.h"          // MORPH EQ: nucleo, estado e pecas de interface entram antes, fora de namespace
 #include "EQ/Fft.h"
 #include "EqApp/EqUi.h"
@@ -242,6 +246,47 @@ private:
     static constexpr const char* altIds[6] = { "i_resp", "i_margin", "i_fade", "i_bright", "i_bloom", "i_bloomtime" };
     static constexpr const char* knobIds[18] = { "trim", "gate", "sustain", "attack", "release", "blend", "output", "schpf", "warmth", "level", "rise", "tail", "layers", "tone", "damper", "drift", "shimmer", "chorus" };
     pb::SustainPedal& pedal; std::unique_ptr<pbsustain::MainComponent> panel;
+};
+
+
+// Painel do CHRONOS DELAY. A interface vem do repositorio delay (chronosui::ChronosPanel); aqui ficam so as pontes: a Session da interface escreve nos
+// parametros/extras do pedal (que alimentam o audio e o estado salvo), mudancas vindas de fora (projeto, automacao) sao assumidas sem entrar no historico,
+// e o GRAVADOR e o da cadeia (Board: grava DRY = entrada da cadeia e WET = saida final; REPRODUZIR DRY passa pela cadeia, WET toca como gravado).
+class ChronosHost : public juce::Component, public chronosui::Host, private juce::Timer {
+public:
+    ChronosHost(pb::ChronosPedal& p, pb::Board& b, std::function<bool()> byp, std::function<void()> tog, juce::File data) : pedal(p), rec(b), isByp(std::move(byp)), doToggle(std::move(tog)), dir(std::move(data)) {
+        sess = std::make_unique<chronos::Session>(chronos::PedalBridge<pb::ChronosPedal>::read(pedal)); bridge = std::make_unique<chronos::PedalBridge<pb::ChronosPedal>>(pedal, *sess);
+        sess->onChange = [this](const chronos::Snapshot& n) { bridge->push(n); };
+        panel = std::make_unique<chronosui::ChronosPanel>(*this); addAndMakeVisible(*panel); startTimerHz(20);
+    }
+    ~ChronosHost() override { stopTimer(); panel.reset(); }
+    void resized() override { panel->setBounds(getLocalBounds()); }
+    // ---- chronosui::Host ----
+    chronos::Session& session() override { return *sess; } chronos::Processor& proc() override { return pedal.proc(); }
+    bool bypassed() const override { return isByp(); } void toggleBypass() override { doToggle(); }
+    float meterIn() const override { return pedal.mIn.load(); } float meterOut() const override { return pedal.mOut.load(); }
+    chronosui::RecorderIface* recorder() override { return &rec; }
+    juce::File dataDir() const override { return dir; }
+private:
+    struct BoardRec : chronosui::RecorderIface {
+        explicit BoardRec(pb::Board& b) : bd(b) {}
+        State state() const override { if (!bd.recorderReady()) return Idle; if (bd.recording()) return State::Rec; switch (const_cast<pb::Board&>(bd).active().getState()) { case prismrec::State::Play: return Play; case prismrec::State::Paused: return Paused; case prismrec::State::Error: return Error; default: return Idle; } }
+        void record() override { bd.recStart(); } void stop() override { bd.stopAll(); } void play() override { bd.play(); } void pause() override { bd.pausePlay(); }
+        void rewind() override { bd.active().rewind(); } void forward() override { bd.active().forward(); }
+        void setLoop(bool on) override { bd.recDry.setLoop(on); bd.recWet.setLoop(on); } bool loop() const override { return bd.recDry.loopEnabled(); }
+        int source() const override { return bd.playMode.load(); } void setSource(int i) override { bd.playMode = i == 1 ? (int) pb::Board::PlayMode::WetAsRecorded : (int) pb::Board::PlayMode::DryThroughChain; }
+        double sr() const { const auto t = bd.active().current(); return t.id.empty() ? std::max(1.0, bd.getSampleRate()) : (double) std::max(1, t.sampleRate); }
+        double positionSec() const override { if (bd.recording()) return (double) bd.recDry.recordedFrames() / std::max(1.0, bd.getSampleRate()); const auto t = bd.active().current(); if (t.id.empty()) return 0.0; const uint64_t p = bd.active().positionFrames(); return p > t.start() ? (double) (p - t.start()) / sr() : 0.0; }
+        double lengthSec() const override { if (bd.recording()) return (double) bd.recDry.recordedFrames() / std::max(1.0, bd.getSampleRate()); const auto t = bd.active().current(); return t.id.empty() ? 0.0 : (double) (t.end() - t.start()) / sr(); }
+        std::vector<std::pair<float, float>> peaks() const override { return bd.recording() ? std::vector<std::pair<float, float>>{} : bd.active().peaks(); }
+        void seekFraction(double f) override { const auto t = bd.active().current(); if (t.id.empty()) return; bd.active().seekFrame((int64_t) t.start() + (int64_t) (std::max(0.0, std::min(1.0, f)) * (double) (t.end() - t.start()))); }
+        double loopA() const override { const auto t = bd.active().current(); return t.id.empty() || t.loopB <= t.loopA ? 0.0 : (double) (std::max(t.loopA, t.start()) - t.start()) / sr(); }
+        double loopB() const override { const auto t = bd.active().current(); return t.id.empty() || t.loopB <= t.loopA ? 0.0 : (double) (std::min(t.loopB, t.end()) - t.start()) / sr(); }
+        std::string error() const override { if (!bd.recorderReady()) return "Recorder unavailable: no active audio device"; return bd.active().lastError(); }
+        pb::Board& bd;
+    };
+    void timerCallback() override { bridge->poll(); }
+    pb::ChronosPedal& pedal; BoardRec rec; std::function<bool()> isByp; std::function<void()> doToggle; juce::File dir; std::unique_ptr<chronos::Session> sess; std::unique_ptr<chronos::PedalBridge<pb::ChronosPedal>> bridge; std::unique_ptr<chronosui::ChronosPanel> panel;
 };
 
 } // namespace pbpanel
