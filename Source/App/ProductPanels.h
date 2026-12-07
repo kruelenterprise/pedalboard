@@ -259,7 +259,7 @@ public:
         sess->onChange = [this](const chronos::Snapshot& n) { bridge->push(n); };
         panel = std::make_unique<chronosui::ChronosPanel>(*this); addAndMakeVisible(*panel); startTimerHz(20);
     }
-    ~ChronosHost() override { stopTimer(); panel.reset(); }
+    ~ChronosHost() override { stopTimer(); rec.finishTail(); panel.reset(); }
     void resized() override { panel->setBounds(getLocalBounds()); }
     // ---- chronosui::Host ----
     chronos::Session& session() override { return *sess; } chronos::Processor& proc() override { return pedal.proc(); }
@@ -274,6 +274,7 @@ private:
         State state() const override { if (!bd.recorderReady()) return Idle; if (bd.recording()) return State::Rec; switch (const_cast<pb::Board&>(bd).active().getState()) { case prismrec::State::Play: return Play; case prismrec::State::Paused: return Paused; case prismrec::State::Error: return Error; default: return Idle; } }
         void record() override { stopAt = 0.0; bd.recStart(); }
         void stop() override { if (bd.recording() && tailOn.load() && stopAt <= 0.0) stopAt = chronosui::nowSec() + 3.0; else { stopAt = 0.0; bd.stopAll(); } }   // RECORD TAIL: continua gravando ~3 s para captar o fim dos ecos; um segundo STOP encerra na hora
+        void finishTail() { if (stopAt > 0.0) { stopAt = 0.0; bd.stopAll(); } }   // editor fechado durante o tail: encerra a gravacao (senao ela nunca pararia)
         void pollTail() { if (stopAt > 0.0 && chronosui::nowSec() >= stopAt) { stopAt = 0.0; bd.stopAll(); } }
         bool tail() const override { return tailOn.load(); } void setTail(bool b) override { tailOn = b; }
         void setLoopAB(double a, double b) override { auto& r = bd.active(); const auto t = r.current(); if (t.id.empty()) return; if (b <= a) { r.setLoopAB(0, 0); return; } const double f = sr(); r.setLoopAB(t.start() + (uint64_t) (std::max(0.0, a) * f), t.start() + (uint64_t) (std::max(0.0, b) * f)); }   // o gravador recusa A/B com menos de 100 ms
