@@ -1,6 +1,7 @@
 #pragma once
 // PEDAL BOARD - catalogo dos efeitos que EXISTEM (cada um vem de um repositorio proprio). A biblioteca da interface mostra so estes.
 #include "SustainPedal.h"
+#include "ChronosPedal.h"
 #include "ValoriaPedal.h"
 #include "GatePedal.h"
 #include "EqPedal.h"
@@ -47,6 +48,7 @@ private:
         items.push_back({ "bass", "VALVE ARCHITECT BASS", "ADVANCED BASS TUBE PREAMP", Category::Preamps, [] { return std::unique_ptr<Pedal>(new BassPedal()); }, false });
         items.push_back({ "prism", "PRISM", "MULTIDIMENSIONAL VALVE CHORUS", Category::Modulation, [] { return std::unique_ptr<Pedal>(new PrismPedal()); }, false });
         items.push_back({ "aether", "AETHER", "HYBRID MULTIDIMENSIONAL VALVE REVERB", Category::Reverb, [] { return std::unique_ptr<Pedal>(new AetherPedal()); }, false });
+        items.push_back({ "chronos", "CHRONOS DELAY", "TEMPORAL MULTIDIMENSIONAL VALVE ENGINE", Category::Delay, [] { return std::unique_ptr<Pedal>(new ChronosPedal()); }, false });
         items.push_back({ "vocal", "VALVE ARCHITECT VOCAL", "ADVANCED VOCAL TUBE PREAMP", Category::Preamps, [] { return std::unique_ptr<Pedal>(new VocalPedal()); }, false });
     }
     std::vector<EffectInfo> items;

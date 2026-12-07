@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Os pedais vem dos repositorios proprios, como submodulos fixos em commits conhecidos:
 #   external/sustain  (kruelenterprise/sustain)   external/valoria  (kruelenterprise/valoria)   external/noisegate  (kruelenterprise/noisegate)   external/equalizer  (kruelenterprise/equalizer)   external/guitarpreamp  (kruelenterprise/guitarpreamp)   external/basspreamp  (kruelenterprise/basspreamp)   external/vocalpreamp  (kruelenterprise/vocalpreamp)
-foreach(dep sustain valoria noisegate equalizer guitarpreamp basspreamp vocalpreamp chorus reverb)
+foreach(dep sustain valoria noisegate equalizer guitarpreamp basspreamp vocalpreamp chorus reverb delay)
   if(NOT EXISTS ${CMAKE_SOURCE_DIR}/external/${dep}/Source)
     message(FATAL_ERROR "Falta external/${dep}. Rode: git submodule update --init")
   endif()
@@ -21,7 +21,7 @@ FetchContent_MakeAvailable(JUCE)
 # Nucleo: Board + adaptadores (o motor do VALORIA precisa do JUCE audio_basics).
 # So external/valoria/Source entra no caminho de include; o SUSTAIN e incluido por caminho relativo (os dois tem DSP/ToneStack.h).
 add_library(pedalboard_core INTERFACE)
-target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source external/noisegate/Source external/equalizer/Source external/equalizer/Source/EqApp external/guitarpreamp/Source external/guitarpreamp/Source/ValveApp external/basspreamp/Source external/basspreamp/Source/BassApp external/vocalpreamp/Source external/vocalpreamp/Source/VocalApp external/chorus/Source external/reverb/Source)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
+target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source external/noisegate/Source external/equalizer/Source external/equalizer/Source/EqApp external/guitarpreamp/Source external/guitarpreamp/Source/ValveApp external/basspreamp/Source external/basspreamp/Source/BassApp external/vocalpreamp/Source external/vocalpreamp/Source/VocalApp external/chorus/Source external/reverb/Source external/delay/Source)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
 target_link_libraries(pedalboard_core INTERFACE juce::juce_audio_basics juce::juce_core juce::juce_recommended_config_flags)
 target_compile_definitions(pedalboard_core INTERFACE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 
@@ -31,7 +31,7 @@ target_link_libraries(pedalboard_host INTERFACE pedalboard_core juce::juce_audio
 target_compile_definitions(pedalboard_host INTERFACE JUCE_PLUGINHOST_VST3=1 $<$<BOOL:${APPLE}>:JUCE_PLUGINHOST_AU=1>)
 
 enable_testing()
-foreach(t board guard learntone valoria gate latency recleak)
+foreach(t board guard learntone valoria gate latency recleak chronos_pedal)
   add_executable(test_${t} Tests/test_${t}.cpp)
   target_link_libraries(test_${t} PRIVATE pedalboard_core)
   add_test(NAME ${t} COMMAND test_${t})
@@ -66,7 +66,7 @@ endif()
 option(PEDALBOARD_BUILD_APP "Compila o app PEDAL BOARD" ${_default_app})
 if(PEDALBOARD_BUILD_APP)
   # Imagens do app e das interfaces dos produtos (SUSTAIN e VALORIA), vindas dos submodulos. Nomes de arquivo nao colidem.
-  juce_add_binary_data(pedalboard_skin SOURCES Assets/PedalboardSkin.png Assets/LibrarySkin.png Assets/Card_sustain.png Assets/Card_valoria.png Assets/Card_gate.png Assets/Card_equalizer.png Assets/Card_valve.png Assets/Card_bass.png Assets/Card_vocal.png Assets/Card_prism.png Assets/Card_aether.png external/reverb/Assets/AetherMain.png external/reverb/Assets/AetherEngines.png external/reverb/Assets/AetherAcoustic.png external/reverb/Assets/AetherConvolution.png external/chorus/Assets/PrismSkin.png external/chorus/Assets/EdLogo.png external/chorus/Assets/PrismVoices.png external/chorus/Assets/PrismModulation.png external/chorus/Assets/PrismSpectral.png external/chorus/Assets/PrismSpatial.png
+  juce_add_binary_data(pedalboard_skin SOURCES Assets/PedalboardSkin.png Assets/LibrarySkin.png Assets/Card_sustain.png Assets/Card_valoria.png Assets/Card_gate.png Assets/Card_equalizer.png Assets/Card_valve.png Assets/Card_bass.png Assets/Card_vocal.png Assets/Card_prism.png Assets/Card_aether.png Assets/Card_chronos.png external/reverb/Assets/AetherMain.png external/reverb/Assets/AetherEngines.png external/reverb/Assets/AetherAcoustic.png external/reverb/Assets/AetherConvolution.png external/chorus/Assets/PrismSkin.png external/chorus/Assets/EdLogo.png external/chorus/Assets/PrismVoices.png external/chorus/Assets/PrismModulation.png external/chorus/Assets/PrismSpectral.png external/chorus/Assets/PrismSpatial.png
     external/sustain/Assets/SustainSkin.png external/sustain/Assets/SustainCap.png external/noisegate/Assets/GateSkin.png external/equalizer/Assets/EqSkin.png external/guitarpreamp/Assets/ValveSkin.png external/guitarpreamp/Assets/CircuitSkin.png external/guitarpreamp/Assets/HarmonicsSkin.png external/guitarpreamp/Assets/AnalyzerSkin.png external/guitarpreamp/Assets/MorphSkin.png external/basspreamp/Assets/BassPreampSkin.png external/basspreamp/Assets/BassCircuitSkin.png external/basspreamp/Assets/BassHarmonicsSkin.png external/basspreamp/Assets/BassMorphSkin.png external/basspreamp/Assets/BassAnalyzerSkin.png external/vocalpreamp/Assets/VocalPreampSkin.png external/vocalpreamp/Assets/VocalCircuitSkin.png external/vocalpreamp/Assets/VocalHarmonicsSkin.png external/vocalpreamp/Assets/VocalDynamicsSkin.png external/vocalpreamp/Assets/VocalMorphSkin.png external/vocalpreamp/Assets/VocalAnalyzerSkin.png
     external/valoria/Assets/OfficialSkin.png external/valoria/Assets/ValveOff.png external/valoria/Assets/ValveHot.png external/valoria/Assets/BoostOff.png)
   juce_add_gui_app(PedalBoard

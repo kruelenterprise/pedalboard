@@ -25,3 +25,6 @@
 [submodule "external/reverb"]
 	path = external/reverb
 	url = https://github.com/kruelenterprise/reverb
+[submodule "external/delay"]
+	path = external/delay
+	url = https://github.com/kruelenterprise/delay.git

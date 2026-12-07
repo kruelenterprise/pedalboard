@@ -352,7 +352,7 @@ private:
         nSlotsUi = visibleSlots() + 1; flash("PEDAL ADICIONADO: " + juce::String(nSlotsUi) + " SLOTS. Clique no slot vazio para escolher o efeito.", 3500); repaint();
     }
     // Geometria REAL de cada cartao (medida nos pixels da arte, em px do slot de 150 x 232): o pedal de pe e o LED nem sempre ficam em (75,204)/(75,179).
-    static float cardSwitchY(const std::string& id) { if (id == "valve") return 187.4f; if (id == "bass") return 183.7f; if (id == "vocal") return 182.9f; if (id == "prism") return 184.9f; if (id == "aether") return 180.7f; return kSwitchY; }
+    static float cardSwitchY(const std::string& id) { if (id == "valve") return 187.4f; if (id == "bass") return 183.7f; if (id == "vocal") return 182.9f; if (id == "prism") return 184.9f; if (id == "aether") return 180.7f; if (id == "chronos") return 190.7f; return kSwitchY; }
     juce::Rectangle<float> switchZone(int slot) const { const auto r = cardBox(slot); const float k = cardK(slot); const auto* pd = board.pedal(slot); const float sy = pd ? cardSwitchY(pd->id()) : kSwitchY; return { r.getCentreX() - 30.f * k, r.getY() + sy * k - 30.f * k, 60.f * k, 60.f * k }; }   // circulo do pedal de pe
     pbui::R closeCross(int slot) const { const auto r = cardBox(slot); const float k = cardK(slot); return { r.getRight() - 38.f * k, r.getY() + 5.f * k, 24.f * k, 24.f * k }; }
     static constexpr float kSwitchY = 204.f, kLedY = 179.f;   // dentro do cartao de 150 x 232: centro do pedal de pe e do LED (ver docs/ICONES.md)
@@ -361,7 +361,7 @@ private:
     void loadIcons() {
         icons.clear(); builtinArt.clear();
         auto def = [this](const char* id, const void* d, int n) { auto im = juce::ImageCache::getFromMemory(d, n); if (im.isValid()) { icons[id] = im; builtinArt.insert(id); } };   // arte oficial embutida (substituivel por icons/<id>.png)
-        def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize); def("valve", BinaryData::Card_valve_png, BinaryData::Card_valve_pngSize); def("bass", BinaryData::Card_bass_png, BinaryData::Card_bass_pngSize); def("vocal", BinaryData::Card_vocal_png, BinaryData::Card_vocal_pngSize); def("prism", BinaryData::Card_prism_png, BinaryData::Card_prism_pngSize); def("aether", BinaryData::Card_aether_png, BinaryData::Card_aether_pngSize);
+        def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize); def("valve", BinaryData::Card_valve_png, BinaryData::Card_valve_pngSize); def("bass", BinaryData::Card_bass_png, BinaryData::Card_bass_pngSize); def("vocal", BinaryData::Card_vocal_png, BinaryData::Card_vocal_pngSize); def("prism", BinaryData::Card_prism_png, BinaryData::Card_prism_pngSize); def("aether", BinaryData::Card_aether_png, BinaryData::Card_aether_pngSize); def("chronos", BinaryData::Card_chronos_png, BinaryData::Card_chronos_pngSize);
         const auto dir = dataFile("x").getParentDirectory().getChildFile("icons"); dir.createDirectory();
         for (auto& e : pb::effects()) { const auto f = dir.getChildFile(iconName(e.id)); if (f.existsAsFile()) { auto im = juce::ImageFileFormat::loadFrom(f); if (im.isValid()) { icons[e.id] = im; builtinArt.erase(e.id); } } }
     }
@@ -509,7 +509,7 @@ private:
         if (auto it = icons.find(e.id); it != icons.end()) {   // arte do usuario: so o LED e desenhado por cima (o pedal de pe ja esta na arte)
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f); g.drawImage(it->second, r);
             if (!lit) { g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r, 14.f); }
-            const float k = r.getHeight() / 232.f, ly = r.getY() + (builtinArt.count(e.id) ? (e.id == "equalizer" ? 154.f : (e.id == "valve" ? 143.2f : (e.id == "bass" ? 155.4f : (e.id == "vocal" ? 156.2f : (e.id == "prism" ? 155.3f : (e.id == "aether" ? 150.3f : 163.5f)))))) : kLedY) * k;
+            const float k = r.getHeight() / 232.f, ly = r.getY() + (builtinArt.count(e.id) ? (e.id == "equalizer" ? 154.f : (e.id == "valve" ? 143.2f : (e.id == "bass" ? 155.4f : (e.id == "vocal" ? 156.2f : (e.id == "prism" ? 155.3f : (e.id == "aether" ? 150.3f : (e.id == "chronos" ? 158.0f : 163.5f))))))) : kLedY) * k;
             g.setColour(lit ? juce::Colour(0xffff4a2a) : juce::Colour(0xff3a1c18)); g.fillEllipse(r.getCentreX() - 7.f * k, ly - 7.f * k, 14.f * k, 14.f * k);
             if (lit) { g.setColour(juce::Colour(0xffff4a2a).withAlpha(0.3f)); g.fillEllipse(r.getCentreX() - 13.f * k, ly - 13.f * k, 26.f * k, 26.f * k); }
             if (library) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(14.f).withKerningFactor(0.1f)); g.drawText("+ ADICIONAR", r.withTrimmedTop(r.getHeight() - 8).translated(0, 14), juce::Justification::centred); }
