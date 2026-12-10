@@ -32,7 +32,7 @@ jobs:
       - name: Compilar (Windows 64 bits, runtime do Visual C++ embutido no programa)
         shell: bash
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DPEDALBOARD_BUILTIN_EFFECTS=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake -S . -B build -A x64 -DPEDALBOARD_BUILTIN_EFFECTS=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
           cmake --build build --config Release --target PedalBoard --parallel 4
 
       - name: Empacotar
