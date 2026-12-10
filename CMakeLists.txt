@@ -71,6 +71,7 @@ if(PEDALBOARD_BUILD_APP)
     external/valoria/Assets/OfficialSkin.png external/valoria/Assets/ValveOff.png external/valoria/Assets/ValveHot.png external/valoria/Assets/BoostOff.png)
   juce_add_gui_app(PedalBoard
     PRODUCT_NAME "PEDAL BOARD"
+    ICON_BIG "${CMAKE_SOURCE_DIR}/Assets/PedalBoard_icon.png"
     COMPANY_NAME "Kruel Enterprise"
     BUNDLE_ID com.kruelenterprise.pedalboard
     MICROPHONE_PERMISSION_ENABLED TRUE
