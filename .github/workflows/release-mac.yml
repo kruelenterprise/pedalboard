@@ -41,7 +41,9 @@ jobs:
           [ -n "$APP" ] || APP="$(find build -name 'PEDAL BOARD.app' | head -1)"
           [ -n "$APP" ] || { echo "PEDAL BOARD.app nao encontrado"; exit 1; }
           FILE="PEDAL-BOARD-${{ steps.v.outputs.version }}-macOS.zip"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$FILE"
+          # O app dentro do zip leva a versao no nome ("PEDAL BOARD 0.1.3.app"): evita "PEDAL BOARD 2" quando baixa de novo.
+          mkdir -p stage && ditto "$APP" "stage/PEDAL BOARD ${{ steps.v.outputs.version }}.app"
+          ditto -c -k --sequesterRsrc --keepParent "stage/PEDAL BOARD ${{ steps.v.outputs.version }}.app" "$FILE"
           ls -l "$FILE"
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
 

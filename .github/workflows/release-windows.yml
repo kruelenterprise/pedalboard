@@ -43,7 +43,7 @@ jobs:
           if (-not $exe) { throw 'PEDAL BOARD.exe nao encontrado' }
           $file = "PEDAL-BOARD-${{ steps.v.outputs.version }}-Windows.zip"
           New-Item -ItemType Directory -Force -Path stage | Out-Null
-          Copy-Item $exe.FullName 'stage/PEDAL BOARD.exe'
+          Copy-Item $exe.FullName "stage/PEDAL BOARD ${{ steps.v.outputs.version }}.exe"
           Compress-Archive -Path 'stage/*' -DestinationPath $file -Force
           Get-Item $file | Format-List Name, Length
           "file=$file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
