@@ -1,0 +1,63 @@
+# Compila o PEDAL BOARD no macOS, empacota e envia para a loja ED AUDIO como release EM TESTE.
+# Publicar para clientes continua sendo decisao sua, no admin da loja.
+# Dispara ao criar uma tag "v*" (ex.: v0.2.0) ou manualmente (Actions > Run workflow).
+name: release-mac
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versao (ex.: 0.2.0)'
+        required: true
+jobs:
+  build-and-upload:
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # Se os repositorios dos pedais (external/*) forem privados, crie o secret SUBMODULES_TOKEN
+          # (token com leitura nesses repositorios). Sem ele, usa o token padrao do workflow.
+          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
+
+      - name: Versao
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -n "$V" ] || V="${GITHUB_REF_NAME#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar (universal: Apple Silicon + Intel)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build build --config Release --target PedalBoard -j 4
+
+      - name: Empacotar
+        id: pack
+        run: |
+          APP="$(find build -name 'PEDAL BOARD.app' -path '*Release*' -maxdepth 6 | head -1)"
+          [ -n "$APP" ] || APP="$(find build -name 'PEDAL BOARD.app' | head -1)"
+          [ -n "$APP" ] || { echo "PEDAL BOARD.app nao encontrado"; exit 1; }
+          FILE="PEDAL-BOARD-${{ steps.v.outputs.version }}-macOS.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$FILE"
+          ls -l "$FILE"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Enviar para a loja ED AUDIO (release em teste)
+        env:
+          TOKEN: ${{ secrets.ED_STORE_PUBLISH_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "Falta o secret ED_STORE_PUBLISH_TOKEN"; exit 1; }
+          FILE="${{ steps.pack.outputs.file }}"
+          curl --fail-with-body -sS -X POST "https://edaudio.kruelenterprise.com/api/factory/upload" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "x-product-slug: pedal-board" \
+            -H "x-file-name: $FILE" \
+            -H "x-platform: macos" \
+            -H "x-arch: universal" \
+            -H "x-version: ${{ steps.v.outputs.version }}" \
+            -H "x-release-status: testing" \
+            -H "Content-Type: application/zip" \
+            --data-binary @"$FILE"
