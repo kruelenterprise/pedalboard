@@ -1,0 +1,68 @@
+# Compila o PEDAL BOARD no Windows (64 bits), empacota e envia para a loja ED AUDIO como release EM TESTE.
+# Publicar para clientes continua sendo decisao sua, no admin da loja.
+# Dispara ao criar uma tag "v*" (junto com o release-mac) ou manualmente (Actions > Run workflow).
+name: release-windows
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versao (ex.: 0.2.0)'
+        required: true
+jobs:
+  build-and-upload:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # Os repositorios dos pedais (external/*) sao privados: o secret SUBMODULES_TOKEN da leitura neles.
+          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
+
+      - name: Versao
+        id: v
+        shell: bash
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -n "$V" ] || V="${GITHUB_REF_NAME#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar (Windows 64 bits, runtime do Visual C++ embutido no programa)
+        shell: bash
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DPEDALBOARD_BUILTIN_EFFECTS=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build build --config Release --target PedalBoard --parallel 4
+
+      - name: Empacotar
+        id: pack
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Recurse -Filter 'PEDAL BOARD.exe' | Where-Object { $_.FullName -match 'Release' } | Select-Object -First 1
+          if (-not $exe) { throw 'PEDAL BOARD.exe nao encontrado' }
+          $file = "PEDAL-BOARD-${{ steps.v.outputs.version }}-Windows.zip"
+          New-Item -ItemType Directory -Force -Path stage | Out-Null
+          Copy-Item $exe.FullName 'stage/PEDAL BOARD.exe'
+          Compress-Archive -Path 'stage/*' -DestinationPath $file -Force
+          Get-Item $file | Format-List Name, Length
+          "file=$file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Enviar para a loja ED AUDIO (release em teste)
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.ED_STORE_PUBLISH_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "Falta o secret ED_STORE_PUBLISH_TOKEN"; exit 1; }
+          FILE="${{ steps.pack.outputs.file }}"
+          curl --fail-with-body -sS -X POST "https://edaudio.kruelenterprise.com/api/factory/upload" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "x-product-slug: pedal-board" \
+            -H "x-file-name: $FILE" \
+            -H "x-platform: windows" \
+            -H "x-arch: x64" \
+            -H "x-version: ${{ steps.v.outputs.version }}" \
+            -H "x-release-status: testing" \
+            -H "x-min-os: Windows 10" \
+            -H "Content-Type: application/zip" \
+            --data-binary @"$FILE"
