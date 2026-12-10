@@ -31,7 +31,7 @@ FetchContent_MakeAvailable(JUCE)
 add_library(pedalboard_core INTERFACE)
 target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source external/noisegate/Source external/equalizer/Source external/equalizer/Source/EqApp external/guitarpreamp/Source external/guitarpreamp/Source/ValveApp external/basspreamp/Source external/basspreamp/Source/BassApp external/vocalpreamp/Source external/vocalpreamp/Source/VocalApp external/chorus/Source external/reverb/Source external/delay/Source)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
 target_link_libraries(pedalboard_core INTERFACE juce::juce_audio_basics juce::juce_core juce::juce_recommended_config_flags)
-target_compile_definitions(pedalboard_core INTERFACE PB_BUILTIN_EFFECTS=$<BOOL:${PEDALBOARD_BUILTIN_EFFECTS}> JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+target_compile_definitions(pedalboard_core INTERFACE PB_BUILTIN_EFFECTS=$<BOOL:${PEDALBOARD_BUILTIN_EFFECTS}> JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 _USE_MATH_DEFINES)
 
 # Hospedagem de plugins externos (VST3 em todos os sistemas; AU no macOS) para o campo "ADICIONAR EFEITO".
 add_library(pedalboard_host INTERFACE)
