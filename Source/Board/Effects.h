@@ -1,5 +1,9 @@
 #pragma once
 // PEDAL BOARD - catalogo dos efeitos que EXISTEM (cada um vem de um repositorio proprio). A biblioteca da interface mostra so estes.
+#ifndef PB_BUILTIN_EFFECTS
+#define PB_BUILTIN_EFFECTS 1
+#endif
+#if PB_BUILTIN_EFFECTS
 #include "SustainPedal.h"
 #include "ChronosPedal.h"
 #include "ValoriaPedal.h"
@@ -10,6 +14,7 @@
 #include "VocalPedal.h"
 #include "PrismPedal.h"
 #include "AetherPedal.h"
+#endif
 #include <functional>
 #include <string>
 #include <algorithm>
@@ -40,6 +45,7 @@ public:
     void clearExternals() { items.erase(std::remove_if(items.begin(), items.end(), [](const EffectInfo& e) { return e.external; }), items.end()); }
 private:
     Registry() {
+#if PB_BUILTIN_EFFECTS
         items.push_back({ "sustain", "SUSTAIN", "COMPRESSOR + INFINITE SUSTAIN", Category::Dynamics, [] { return std::unique_ptr<Pedal>(new SustainPedal()); }, false });
         items.push_back({ "valoria", "VALORIA", "TUBE MULTI-DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValoriaPedal()); }, false });
         items.push_back({ "equalizer", "MORPH-EQ", "VACUUM TUBE PARAMETRIC EQ", Category::Equalizers, [] { return std::unique_ptr<Pedal>(new EqPedal()); }, false });
@@ -50,6 +56,7 @@ private:
         items.push_back({ "aether", "AETHER", "HYBRID MULTIDIMENSIONAL VALVE REVERB", Category::Reverb, [] { return std::unique_ptr<Pedal>(new AetherPedal()); }, false });
         items.push_back({ "chronos", "CHRONOS DELAY", "TEMPORAL MULTIDIMENSIONAL VALVE ENGINE", Category::Delay, [] { return std::unique_ptr<Pedal>(new ChronosPedal()); }, false });
         items.push_back({ "vocal", "VALVE ARCHITECT VOCAL", "ADVANCED VOCAL TUBE PREAMP", Category::Preamps, [] { return std::unique_ptr<Pedal>(new VocalPedal()); }, false });
+#endif
     }
     std::vector<EffectInfo> items;
 };
