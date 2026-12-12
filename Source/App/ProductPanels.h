@@ -1,4 +1,5 @@
 #pragma once
+#include "I18n.h"
 // PEDAL BOARD - interfaces proprias (com a pele) de cada produto, abertas dentro da cadeia ao clicar no pedal.
 // Cada painel e a MESMA janela do produto (codigo do repositorio dele, sem copia), em modo embutido: sem audio e sem MIDI proprios.
 // Os valores dos controles sao lidos a ~20 Hz e gravados nos parametros do pedal (que alimentam o audio, o estado salvo e os snapshots).
@@ -289,7 +290,7 @@ private:
         void seekFraction(double f) override { const auto t = bd.active().current(); if (t.id.empty()) return; bd.active().seekFrame((int64_t) t.start() + (int64_t) (std::max(0.0, std::min(1.0, f)) * (double) (t.end() - t.start()))); }
         double loopA() const override { const auto t = bd.active().current(); return t.id.empty() || t.loopB <= t.loopA ? 0.0 : (double) (std::max(t.loopA, t.start()) - t.start()) / sr(); }
         double loopB() const override { const auto t = bd.active().current(); return t.id.empty() || t.loopB <= t.loopA ? 0.0 : (double) (std::min(t.loopB, t.end()) - t.start()) / sr(); }
-        std::string error() const override { if (!bd.recorderReady()) return "Recorder unavailable: no active audio device"; return bd.active().lastError(); }
+        std::string error() const override { if (!bd.recorderReady()) return TRS("Recorder unavailable: no active audio device"); return bd.active().lastError(); }
         pb::Board& bd;
     };
     void timerCallback() override { bridge->poll(); rec.pollTail(); }

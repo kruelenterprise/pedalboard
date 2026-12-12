@@ -1,4 +1,5 @@
 #pragma once
+#include "I18n.h"
 // PEDAL BOARD - PRESETS: a cadeia inteira (efeitos, ordem, todos os ajustes, liga/desliga e ganhos) salva com um nome, sem limite
 // de quantidade, em arquivos da pasta de dados do app (nunca no repositorio). Usa o mesmo estado da cadeia dos snapshots (pb::saveState).
 // Diferente dos snapshots (6 atalhos rapidos para o palco), os presets ficam guardados com nome e voce escolhe numa lista.
@@ -68,13 +69,14 @@ public:
         std::function<juce::Component*()> dialogParent;
     };
     static juce::String U(const char* s) { return juce::String::fromUTF8(s); }
+    static juce::String U(const juce::String& s) { return s; }
 
     PresetsPanel(PresetStore& s, Hooks h) : store(s), hk(std::move(h)) {
         auto btn = [this](juce::TextButton& b, const juce::String& t, const juce::String& tip, std::function<void()> f) { b.setButtonText(t); b.setTooltip(tip); b.onClick = std::move(f); addAndMakeVisible(b); };
-        btn(saveBtn, U("SALVAR A CADEIA ATUAL..."), U("Guarda a cadeia que est\xc3\xa1 na tela (efeitos, ordem, ajustes e liga/desliga) com um nome."), [this] { askName(); });
-        btn(loadBtn, "CARREGAR", U("Troca a cadeia atual pelo preset selecionado. Dois cliques na linha tamb\xc3\xa9m carregam."), [this] { loadSelected(); });
-        btn(delBtn, "APAGAR", U("Apaga o preset selecionado (pede confirma\xc3\xa7\xc3\xa3o)."), [this] { deleteSelected(); });
-        btn(closeBtn, "FECHAR", "", [this] { if (hk.close) hk.close(); });
+        btn(saveBtn, U(TR("SALVAR A CADEIA ATUAL...")), U(TR("Guarda a cadeia que est\xc3\xa1 na tela (efeitos, ordem, ajustes e liga/desliga) com um nome.")), [this] { askName(); });
+        btn(loadBtn, TR("CARREGAR"), U(TR("Troca a cadeia atual pelo preset selecionado. Dois cliques na linha tamb\xc3\xa9m carregam.")), [this] { loadSelected(); });
+        btn(delBtn, TR("APAGAR"), U(TR("Apaga o preset selecionado (pede confirma\xc3\xa7\xc3\xa3o).")), [this] { deleteSelected(); });
+        btn(closeBtn, TR("FECHAR"), "", [this] { if (hk.close) hk.close(); });
         list.setModel(this); list.setRowHeight(48); list.setColour(juce::ListBox::backgroundColourId, BrandLook::bg2.darker(0.4f)); addAndMakeVisible(list);
         refresh();
     }
@@ -82,9 +84,9 @@ public:
         auto b = getLocalBounds().toFloat(); g.setColour(BrandLook::bg); g.fillRoundedRectangle(b, 14.f); g.setColour(BrandLook::brand); g.drawRoundedRectangle(b.reduced(1.f), 14.f, 2.f);
         g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(17.f).withKerningFactor(0.14f)); g.drawText("PRESETS", 24, 14, 300, 32, juce::Justification::centredLeft);
         g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(14.f));
-        g.drawFittedText(U("Um preset guarda a cadeia inteira: os efeitos, a ordem, todos os ajustes e o liga/desliga de cada um. Carregar um preset troca a cadeia atual. Os snapshots (1 a 6) continuam sendo os atalhos r\xc3\xa1pidos para tocar ao vivo."),
+        g.drawFittedText(U(TR("Um preset guarda a cadeia inteira: os efeitos, a ordem, todos os ajustes e o liga/desliga de cada um. Carregar um preset troca a cadeia atual. Os snapshots (1 a 6) continuam sendo os atalhos r\xc3\xa1pidos para tocar ao vivo.")),
                          juce::Rectangle<int>(24, 46, getWidth() - 48, 40), juce::Justification::topLeft, 2, 1.f);
-        if (rows.empty()) { g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(17.f)); g.drawFittedText(U("Nenhum preset ainda.\nMonte uma cadeia e clique em SALVAR A CADEIA ATUAL."), list.getBounds().reduced(20), juce::Justification::centred, 3, 1.f); }
+        if (rows.empty()) { g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(17.f)); g.drawFittedText(U(TR("Nenhum preset ainda.\nMonte uma cadeia e clique em SALVAR A CADEIA ATUAL.")), list.getBounds().reduced(20), juce::Justification::centred, 3, 1.f); }
     }
     void resized() override {
         auto r = getLocalBounds().reduced(24); r.removeFromTop(30 + 62); auto foot = r.removeFromBottom(40); closeBtn.setBounds(foot.removeFromRight(120)); foot.removeFromRight(10);
@@ -102,7 +104,7 @@ private:
         else if (row & 1) { g.setColour(juce::Colour(0x0cffffff)); g.fillRect(0, 0, w, h); }
         g.setColour(BrandLook::txt); g.setFont(juce::FontOptions(19.f)); g.drawFittedText(p.name, 18, 0, w - 18 - 300, h, juce::Justification::centredLeft, 1, 0.8f);
         g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(15.f));
-        g.drawText(juce::String(p.effects) + (p.effects == 1 ? " efeito" : " efeitos"), w - 290, 0, 100, h, juce::Justification::centredLeft);
+        g.drawText(juce::String(p.effects) + (p.effects == 1 ? TR(" efeito") : TR(" efeitos")), w - 290, 0, 100, h, juce::Justification::centredLeft);
         g.drawText(p.when.formatted("%d/%m/%Y %H:%M"), w - 180, 0, 170, h, juce::Justification::centredRight);
     }
     void selectedRowsChanged(int row) override { selected = row; updateButtons(); }
@@ -111,33 +113,33 @@ private:
 
     void loadSelected() {
         if (selected < 0 || selected >= (int) rows.size()) return; const auto p = rows[(size_t) selected];
-        auto st = store.load(p.file); if (!st || !hk.apply || !hk.apply(*st)) { if (hk.flash) hk.flash(U("N\xc3\x83O FOI POSS\xc3\x8d" "VEL CARREGAR O PRESET"), 4000); return; }
-        if (hk.flash) hk.flash(U("PRESET \"") + p.name.toUpperCase() + U("\" CARREGADO"), 3000);
+        auto st = store.load(p.file); if (!st || !hk.apply || !hk.apply(*st)) { if (hk.flash) hk.flash(U(TR("N\xc3\x83O FOI POSS\xc3\x8d" "VEL CARREGAR O PRESET")), 4000); return; }
+        if (hk.flash) hk.flash(U(TR("PRESET \"")) + p.name.toUpperCase() + U(TR("\" CARREGADO")), 3000);
         if (hk.close) hk.close();
     }
     void deleteSelected() {
         if (selected < 0 || selected >= (int) rows.size()) return; const auto p = rows[(size_t) selected];
-        auto* aw = new juce::AlertWindow(U("Apagar preset?"), U("O preset \"") + p.name + U("\" ser\xc3\xa1 apagado. Isso n\xc3\xa3o pode ser desfeito."), juce::MessageBoxIconType::WarningIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
+        auto* aw = new juce::AlertWindow(U(TR("Apagar preset?")), U(TR("O preset \"")) + p.name + U(TR("\" ser\xc3\xa1 apagado. Isso n\xc3\xa3o pode ser desfeito.")), juce::MessageBoxIconType::WarningIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
         aw->addButton("Apagar", 1); aw->addButton("Cancelar", 0);
         juce::Component::SafePointer<PresetsPanel> me(this);
-        aw->enterModalState(true, juce::ModalCallbackFunction::create([me, aw, p](int r) { if (r == 1 && me != nullptr) { me->store.remove(p.file); me->selected = -1; me->refresh(); if (me->hk.flash) me->hk.flash(U("PRESET APAGADO"), 2500); } delete aw; }), false);
+        aw->enterModalState(true, juce::ModalCallbackFunction::create([me, aw, p](int r) { if (r == 1 && me != nullptr) { me->store.remove(p.file); me->selected = -1; me->refresh(); if (me->hk.flash) me->hk.flash(U(TR("PRESET APAGADO")), 2500); } delete aw; }), false);
     }
     void askName() {
         auto st = hk.current ? hk.current() : nullptr; int n = 0; if (st) for (auto* e : st->getChildWithTagNameIterator("PEDAL")) { (void) e; ++n; }
-        if (n == 0) { if (hk.flash) hk.flash(U("A CADEIA EST\xc3\x81 VAZIA: NADA PARA SALVAR"), 4000); return; }
-        auto* aw = new juce::AlertWindow(U("Salvar preset"), U("D\xc3\xaa um nome para esta cadeia (efeitos, ordem, ajustes e liga/desliga)."), juce::MessageBoxIconType::QuestionIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
-        aw->addTextEditor("nome", "Preset " + juce::String((int) rows.size() + 1), "Nome"); aw->addButton("Salvar", 1); aw->addButton("Cancelar", 0);
+        if (n == 0) { if (hk.flash) hk.flash(U(TR("A CADEIA EST\xc3\x81 VAZIA: NADA PARA SALVAR")), 4000); return; }
+        auto* aw = new juce::AlertWindow(U(TR("Salvar preset")), U(TR("D\xc3\xaa um nome para esta cadeia (efeitos, ordem, ajustes e liga/desliga).")), juce::MessageBoxIconType::QuestionIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
+        aw->addTextEditor("nome", TR("Preset ") + juce::String((int) rows.size() + 1), "Nome"); aw->addButton("Salvar", 1); aw->addButton("Cancelar", 0);
         juce::Component::SafePointer<PresetsPanel> me(this);
         aw->enterModalState(true, juce::ModalCallbackFunction::create([me, aw](int r) { const auto nome = PresetStore::cleanName(aw->getTextEditorContents("nome")); delete aw; if (r == 1 && me != nullptr) me->saveAs(nome); }), false);
     }
     void saveAs(const juce::String& nome) {
-        if (nome.isEmpty()) { if (hk.flash) hk.flash(U("D\xc3\x8a UM NOME AO PRESET"), 3000); return; }
+        if (nome.isEmpty()) { if (hk.flash) hk.flash(U(TR("D\xc3\x8a UM NOME AO PRESET")), 3000); return; }
         auto go = [this](juce::String name) {
-            auto st = hk.current ? hk.current() : nullptr; if (!st || !store.save(name, *st)) { if (hk.flash) hk.flash(U("N\xc3\x83O FOI POSS\xc3\x8d" "VEL SALVAR O PRESET"), 4000); return; }
+            auto st = hk.current ? hk.current() : nullptr; if (!st || !store.save(name, *st)) { if (hk.flash) hk.flash(U(TR("N\xc3\x83O FOI POSS\xc3\x8d" "VEL SALVAR O PRESET")), 4000); return; }
             refresh(); for (int i = 0; i < (int) rows.size(); ++i) if (rows[(size_t) i].file == store.fileFor(name)) { selected = i; list.selectRow(i); }
-            updateButtons(); if (hk.flash) hk.flash(U("PRESET \"") + name.toUpperCase() + U("\" SALVO"), 3000); };
+            updateButtons(); if (hk.flash) hk.flash(U(TR("PRESET \"")) + name.toUpperCase() + U(TR("\" SALVO")), 3000); };
         if (!store.exists(nome)) { go(nome); return; }
-        auto* aw = new juce::AlertWindow(U("Substituir preset?"), U("J\xc3\xa1 existe um preset com o nome \"") + nome + U("\". Substituir pela cadeia atual?"), juce::MessageBoxIconType::WarningIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
+        auto* aw = new juce::AlertWindow(U(TR("Substituir preset?")), U(TR("J\xc3\xa1 existe um preset com o nome \"")) + nome + U(TR("\". Substituir pela cadeia atual?")), juce::MessageBoxIconType::WarningIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
         aw->addButton("Substituir", 1); aw->addButton("Cancelar", 0);
         juce::Component::SafePointer<PresetsPanel> me(this);
         aw->enterModalState(true, juce::ModalCallbackFunction::create([me, aw, nome, go](int r) { delete aw; if (r == 1 && me != nullptr) go(nome); }), false);

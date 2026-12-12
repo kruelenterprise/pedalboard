@@ -1,4 +1,5 @@
 #pragma once
+#include "../App/I18n.h"
 // PEDAL BOARD - LEARN TONE: o musico envia uma musica/audio de referencia e diz o timbre que quer; a IA prepara a cadeia.
 //
 // Fluxo (cada etapa e testada separadamente):
@@ -88,6 +89,7 @@ inline std::string catalogText() {
     return s;
 }
 inline std::string systemPrompt() {
+    const char* lang = i18n::current() == i18n::PT ? "portugues do Brasil." : i18n::current() == i18n::ES ? "espanol." : "ingles americano.";
     return "Voce e um engenheiro de timbre de guitarra, baixo e voz. Recebe: (1) o que o musico quer, (2) numeros medidos de um audio de referencia, "
            "(3) o catalogo dos efeitos disponiveis num pedal board virtual. Responda SOMENTE com um objeto JSON, sem texto fora dele, no formato:\n"
            "{\"name\":\"nome curto do timbre\",\"notes\":\"1-3 frases do que foi feito e por que\",\"inputGainDb\":0,\"outputGainDb\":0,"
@@ -95,7 +97,8 @@ inline std::string systemPrompt() {
            "Regras: use SOMENTE ids de efeito e de parametro do catalogo; valores numericos dentro da faixa [min..max] de cada parametro "
            "(para parametros com choices, use o indice inteiro); no maximo 6 efeitos, na ordem do sinal (gate/compressor -> amp/distorcao -> EQ -> modulacao -> delay/reverb); "
            "inputGainDb e outputGainDb entre -12 e 12. Nao invente efeitos. Os numeros do audio descrevem a musica inteira (nao so a guitarra): "
-           "use-os como orientacao de brilho, graves, dinamica e ambiencia, e priorize o que o musico pediu.";
+           "use-os como orientacao de brilho, graves, dinamica e ambiencia, e priorize o que o musico pediu. "
+           "Escreva os textos \"name\" e \"notes\" em " + std::string(lang);
 }
 inline std::string featuresText(const Features& f) {
     auto d = [](double v, int p = 1) { return juce::String(v, p).toStdString(); };
@@ -116,12 +119,12 @@ struct PedalPlan { std::string effect; bool bypass = false; std::vector<std::pai
 struct Plan { std::string name, notes, source; std::vector<PedalPlan> chain; std::optional<float> inGainDb, outGainDb; };
 
 inline bool parsePlan(const std::string& text, Plan& out, std::string& err) {
-    const auto a = text.find('{'), b = text.rfind('}'); if (a == std::string::npos || b == std::string::npos || b < a) { err = "a resposta nao contem JSON"; return false; }
-    juce::var v; const auto r = juce::JSON::parse(juce::String(text.substr(a, b - a + 1)), v); if (r.failed() || !v.isObject()) { err = "JSON invalido"; return false; }
+    const auto a = text.find('{'), b = text.rfind('}'); if (a == std::string::npos || b == std::string::npos || b < a) { err = TRS("a resposta nao contem JSON"); return false; }
+    juce::var v; const auto r = juce::JSON::parse(juce::String(text.substr(a, b - a + 1)), v); if (r.failed() || !v.isObject()) { err = TRS("JSON invalido"); return false; }
     Plan p; p.name = v.getProperty("name", "").toString().toStdString(); p.notes = v.getProperty("notes", "").toString().toStdString();
     auto num = [&](const char* k) -> std::optional<float> { const auto x = v.getProperty(k, juce::var()); if (x.isDouble() || x.isInt() || x.isInt64()) { const double d = (double) x; if (std::isfinite(d)) return (float) std::clamp(d, -12.0, 12.0); } return std::nullopt; };
     p.inGainDb = num("inputGainDb"); p.outGainDb = num("outputGainDb");
-    const auto ch = v.getProperty("chain", juce::var()); if (!ch.isArray()) { err = "falta o campo chain (lista)"; return false; }
+    const auto ch = v.getProperty("chain", juce::var()); if (!ch.isArray()) { err = TRS("falta o campo chain (lista)"); return false; }
     for (int i = 0; i < ch.size(); ++i) { const auto& e = ch[i]; if (!e.isObject()) continue; PedalPlan pp; pp.effect = e.getProperty("effect", "").toString().toStdString(); pp.bypass = (bool) e.getProperty("bypass", false);
         if (auto* o = e.getProperty("params", juce::var()).getDynamicObject()) for (auto& kv : o->getProperties()) pp.params.emplace_back(kv.name.toString().toStdString(), kv.value);
         p.chain.push_back(std::move(pp)); }
@@ -129,24 +132,24 @@ inline bool parsePlan(const std::string& text, Plan& out, std::string& err) {
 }
 
 struct ApplyReport { int pedals = 0, params = 0, clamped = 0, unknownEffects = 0, unknownParams = 0, overflow = 0; std::vector<std::string> warnings;
-    std::string summary() const { return std::to_string(pedals) + " pedais, " + std::to_string(params) + " ajustes (" + std::to_string(clamped) + " limitados a faixa, " + std::to_string(unknownEffects + unknownParams) + " ignorados)"; } };
+    std::string summary() const { return std::to_string(pedals) + TRS(" pedais, ") + std::to_string(params) + TRS(" ajustes (") + std::to_string(clamped) + TRS(" limitados a faixa, ") + std::to_string(unknownEffects + unknownParams) + TRS(" ignorados)"); } };
 
 // Aplica o plano SO com o que o catalogo permite. Limpa a cadeia atual (o chamador guarda o estado antes para desfazer).
 inline ApplyReport applyPlan(Board& b, const Plan& plan, int maxPedals = 6) {
     ApplyReport rep; b.clear(); int slot = 0;
     for (auto& pp : plan.chain) {
-        const auto* info = Registry::get().find(pp.effect); if (!info || info->external) { ++rep.unknownEffects; rep.warnings.push_back("efeito desconhecido ignorado: " + pp.effect); continue; }
-        if (slot >= maxPedals) { ++rep.overflow; rep.warnings.push_back("alem do limite de " + std::to_string(maxPedals) + " pedais: " + pp.effect); continue; }
+        const auto* info = Registry::get().find(pp.effect); if (!info || info->external) { ++rep.unknownEffects; rep.warnings.push_back(TRS("efeito desconhecido ignorado: ") + pp.effect); continue; }
+        if (slot >= maxPedals) { ++rep.overflow; rep.warnings.push_back(TRS("alem do limite de ") + std::to_string(maxPedals) + TRS(" pedais: ") + pp.effect); continue; }
         auto ped = info->make(); if (!ped) continue; ped->bypass.store(pp.bypass);
         for (auto& kv : pp.params) {
             int idx = ped->indexOf(kv.first.c_str());
             if (idx < 0) for (int i = 0; i < ped->numParams(); ++i) if (juce::String(ped->desc(i).name).equalsIgnoreCase(juce::String(kv.first))) { idx = i; break; }   // aceita o nome de tela
-            if (idx < 0) { ++rep.unknownParams; rep.warnings.push_back(pp.effect + ": parametro desconhecido ignorado: " + kv.first); continue; }
+            if (idx < 0) { ++rep.unknownParams; rep.warnings.push_back(pp.effect + TRS(": parametro desconhecido ignorado: ") + kv.first); continue; }
             const auto& d = ped->desc(idx); double val = d.def; bool ok = false;
             if (kv.second.isBool()) { val = (bool) kv.second ? 1.0 : 0.0; ok = true; }
             else if (kv.second.isDouble() || kv.second.isInt() || kv.second.isInt64()) { val = (double) kv.second; ok = std::isfinite(val); }
             else if (kv.second.isString()) { const auto s = kv.second.toString(); if (d.kind == Kind::Choice) { auto opts = juce::StringArray::fromTokens(d.choices, "|", ""); for (int i = 0; i < opts.size(); ++i) if (opts[i].equalsIgnoreCase(s.trim())) { val = i; ok = true; break; } } if (!ok && s.containsOnly("0123456789.-+eE") && s.isNotEmpty()) { val = s.getDoubleValue(); ok = std::isfinite(val); } }
-            if (!ok) { ++rep.unknownParams; rep.warnings.push_back(pp.effect + "." + kv.first + ": valor invalido ignorado"); continue; }
+            if (!ok) { ++rep.unknownParams; rep.warnings.push_back(pp.effect + "." + kv.first + TRS(": valor invalido ignorado")); continue; }
             if (val < d.lo || val > d.hi) ++rep.clamped; ped->set(idx, (float) val); ++rep.params;
         }
         if (b.insert(slot, std::move(ped))) { ++slot; ++rep.pedals; }
@@ -163,12 +166,12 @@ inline std::string foldText(const std::string& in) {   // minusculas sem acento 
 inline Plan heuristicPlan(const Features* fp, const std::string& request) {
     const std::string q = foldText(request); auto has = [&](std::initializer_list<const char*> ks) { for (auto k : ks) if (q.find(k) != std::string::npos) return true; return false; };
     Features f; if (fp && fp->valid) f = *fp; const bool haveF = f.valid;
-    Plan p; p.source = "heuristica offline"; const bool bass = has({ "baixo", "bass" }), vocal = has({ "voz", "vocal", "cantor", "cantora", "microfone" });
+    Plan p; p.source = TRS("heuristica offline"); const bool bass = has({ "baixo", "bass", "bajo" }), vocal = has({ "voz", "vocal", "cantor", "cantora", "microfone", "cantante", "microfono", "singer" });
     double g = haveF ? f.driveIndex : 0.35;                                                        // 0 limpo .. 1 muito saturado
-    if (has({ "limpo", "clean", "cristalino", "jazz" })) g = 0.05; else if (has({ "crunch", "blues", "edge" })) g = 0.35; else if (has({ "drive", "rock", "overdrive" })) g = 0.55;
-    else if (has({ "metal", "high gain", "pesado", "heavy", "distorc", "fuzz", "brutal" })) g = 0.95;
-    const double amb = has({ "reverb", "ambient", "espaco", "hall", "catedral", "cathedral", "etereo", "sala" }) ? 0.8 : (haveF ? f.ambienceIndex * 0.6 : 0.1);
-    const bool chorus = has({ "chorus", "modula", "largo", "stereo", "estereo" }), sust = has({ "sustain", "solo", "lead", "nota longa" });
+    if (has({ "limpo", "clean", "cristalino", "jazz", "limpio" })) g = 0.05; else if (has({ "crunch", "blues", "edge" })) g = 0.35; else if (has({ "drive", "rock", "overdrive" })) g = 0.55;
+    else if (has({ "metal", "high gain", "pesado", "heavy", "pesada", "distorc", "fuzz", "brutal" })) g = 0.95;
+    const double amb = has({ "reverb", "ambient", "espaco", "espacio", "hall", "catedral", "cathedral", "etereo", "sala" }) ? 0.8 : (haveF ? f.ambienceIndex * 0.6 : 0.1);
+    const bool chorus = has({ "chorus", "modula", "largo", "stereo", "estereo", "estéreo" }), sust = has({ "sustain", "solo", "lead", "nota longa", "nota larga", "long note" });
     double lowDb = 0, midDb = 0, hiDb = 0; if (haveF) { lowDb = 0.5 * (f.bandDb[1] + f.bandDb[2]); midDb = 0.5 * (f.bandDb[3] + f.bandDb[4]); hiDb = 0.5 * (f.bandDb[5] + f.bandDb[6]); }
     auto eq3 = [&](double span) { struct E { double lo, mid, hi; }; return E{ std::clamp((lowDb - midDb + 3.0) * 0.8, -span, span), 0.0, std::clamp((hiDb - midDb + 4.0) * 0.8, -span, span) }; };
     auto add = [&](const char* id, std::vector<std::pair<std::string, juce::var>> ps) { PedalPlan pp; pp.effect = id; pp.params = std::move(ps); p.chain.push_back(std::move(pp)); };
@@ -181,8 +184,8 @@ inline Plan heuristicPlan(const Features* fp, const std::string& request) {
     else add("valve", { { "gain", N(6.0 + 26.0 * g) }, { "drive", N(10.0 + 80.0 * g) }, { "bass", N(e.lo) }, { "middle", N(e.mid) }, { "treble", N(e.hi) }, { "dynamics", N(50.0 + 20.0 * (1.0 - g)) } });
     if (chorus) add("prism", { { "mix", N(30.0) }, { "depth", N(40.0) }, { "rate", N(0.8) } });
     if (amb > 0.25) add("aether", { { "mix", N(12.0 + 38.0 * amb) } });
-    p.name = bass ? "Baixo (offline)" : vocal ? "Voz (offline)" : g < 0.2 ? "Guitarra limpa (offline)" : g < 0.7 ? "Guitarra crunch (offline)" : "Guitarra high gain (offline)";
-    p.notes = haveF ? "Plano offline: saturacao estimada " + std::to_string((int) std::lround(g * 100)) + "%, graves/agudos ajustados pelas bandas medidas. Sem IA: e uma aproximacao simples." : "Plano offline so pelas palavras do pedido (sem audio).";
+    p.name = bass ? TRS("Baixo (offline)") : vocal ? TRS("Voz (offline)") : g < 0.2 ? TRS("Guitarra limpa (offline)") : g < 0.7 ? TRS("Guitarra crunch (offline)") : TRS("Guitarra high gain (offline)");
+    p.notes = haveF ? TRS("Plano offline: saturacao estimada ") + std::to_string((int) std::lround(g * 100)) + TRS("%, graves/agudos ajustados pelas bandas medidas. Sem IA: e uma aproximacao simples.") : TRS("Plano offline so pelas palavras do pedido (sem audio).");
     return p;
 }
 
@@ -191,19 +194,19 @@ struct LlmConfig { std::string apiKey, model = "claude-sonnet-5-5", endpoint = "
 
 // Bloqueia ate a resposta: chamar SEMPRE fora da thread de audio e da interface. Devolve false e a mensagem em err (nunca inclui a chave).
 inline bool anthropicComplete(const LlmConfig& c, const std::string& system, const std::string& user, std::string& out, std::string& err, int timeoutMs = 90000) {
-    if (c.apiKey.empty()) { err = "sem chave de API"; return false; }
+    if (c.apiKey.empty()) { err = TRS("sem chave de API"); return false; }
     juce::DynamicObject::Ptr body = new juce::DynamicObject(); body->setProperty("model", juce::String(c.model)); body->setProperty("max_tokens", 4096); body->setProperty("system", juce::String(system));
     juce::DynamicObject::Ptr msg = new juce::DynamicObject(); msg->setProperty("role", "user"); msg->setProperty("content", juce::String(user)); juce::Array<juce::var> msgs; msgs.add(juce::var(msg.get())); body->setProperty("messages", msgs);
     int status = 0;
     auto url = juce::URL(juce::String(c.endpoint)).withPOSTData(juce::JSON::toString(juce::var(body.get()), true));
     auto stream = url.createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inPostData).withHttpRequestCmd("POST").withConnectionTimeoutMs(timeoutMs).withStatusCode(&status)
         .withExtraHeaders("x-api-key: " + juce::String(c.apiKey) + "\r\nanthropic-version: 2023-06-01\r\ncontent-type: application/json\r\n"));
-    if (!stream) { err = "sem conexao com a API (verifique a internet)"; return false; }
+    if (!stream) { err = TRS("sem conexao com a API (verifique a internet)"); return false; }
     const auto resp = stream->readEntireStreamAsString(); juce::var v; const bool parsed = juce::JSON::parse(resp, v).wasOk();
-    if (status != 200) { juce::String m = parsed ? v.getProperty("error", juce::var()).getProperty("message", "").toString() : juce::String(); err = "a API respondeu " + std::to_string(status) + (m.isNotEmpty() ? ": " + m.toStdString() : ""); return false; }
-    if (!parsed) { err = "resposta da API ilegivel"; return false; }
+    if (status != 200) { juce::String m = parsed ? v.getProperty("error", juce::var()).getProperty("message", "").toString() : juce::String(); err = TRS("a API respondeu ") + std::to_string(status) + (m.isNotEmpty() ? ": " + m.toStdString() : ""); return false; }
+    if (!parsed) { err = TRS("resposta da API ilegivel"); return false; }
     const auto content = v.getProperty("content", juce::var()); std::string txt; for (int i = 0; i < content.size(); ++i) if (content[i].getProperty("type", "").toString() == "text") txt += content[i].getProperty("text", "").toString().toStdString();
-    if (txt.empty()) { err = "a API nao devolveu texto"; return false; } out = txt; return true;
+    if (txt.empty()) { err = TRS("a API nao devolveu texto"); return false; } out = txt; return true;
 }
 
 
@@ -232,15 +235,15 @@ inline int ensureEq(Plan& p, int maxPedals) {
     PedalPlan e; e.effect = "equalizer"; p.chain.insert(p.chain.begin() + (long) at, e); return (int) at;
 }
 inline FitReport autoFit(Plan& plan, const Features& ref, double sr, int maxPedals = 6) {
-    FitReport rep; if (!ref.valid) { rep.note = "sem referencia analisada"; return rep; }
-    const int eqIdx = ensureEq(plan, maxPedals); if (eqIdx < 0) { rep.note = "sem espaco para o MORPH-EQ"; return rep; }
+    FitReport rep; if (!ref.valid) { rep.note = TRS("sem referencia analisada"); return rep; }
+    const int eqIdx = ensureEq(plan, maxPedals); if (eqIdx < 0) { rep.note = TRS("sem espaco para o MORPH-EQ"); return rep; }
     Board tmp; tmp.prepare(sr, 256); tmp.guard.enabled = false; applyPlan(tmp, plan, maxPedals);
-    Pedal* eq = nullptr; for (int i = 0; i < Board::kSlots; ++i) if (auto* q = tmp.pedal(i)) if (std::string(q->id()) == "equalizer") eq = q; if (!eq) { rep.note = "MORPH-EQ nao entrou na cadeia"; return rep; }
+    Pedal* eq = nullptr; for (int i = 0; i < Board::kSlots; ++i) if (auto* q = tmp.pedal(i)) if (std::string(q->id()) == "equalizer") eq = q; if (!eq) { rep.note = TRS("MORPH-EQ nao entrou na cadeia"); return rep; }
     static const char* gid[6] = { "b1_gain", "b2_gain", "b3_gain", "b4_gain", "b5_gain", "b6_gain" }; static const double fc[6] = { 60, 200, 800, 2500, 6000, 12000 }, oc[9] = { 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
     float g[6]; for (int k = 0; k < 6; ++k) g[k] = eq->get(gid[k]);
     const size_t N = (size_t) (3.0 * sr); const auto in = pinkNoise(N, 0.05, 11);
     auto measure = [&]() { std::vector<float> l = in, r = in; for (size_t at = 0; at + 256 <= N; at += 256) tmp.process(l.data() + at, r.data() + at, 256); return analyse(l.data(), r.data(), N, sr); };
-    Features out = measure(); if (!out.valid) { rep.note = "a cadeia nao produziu sinal de teste"; return rep; }
+    Features out = measure(); if (!out.valid) { rep.note = TRS("a cadeia nao produziu sinal de teste"); return rep; }
     rep.errBefore = bandError(ref, out);
     for (int it = 0; it < 3; ++it) {
         double dm = 0; double d[9]; for (int i = 0; i < 9; ++i) { d[i] = ref.bandDb[i] - out.bandDb[i]; dm += d[i]; } dm /= 9; for (int i = 0; i < 9; ++i) d[i] -= dm;   // so o formato, sem o nivel
@@ -248,9 +251,9 @@ inline FitReport autoFit(Plan& plan, const Features& ref, double sr, int maxPeda
             g[k] = (float) std::clamp((double) g[k] + 0.8 * 0.6 * x, -14.0, 14.0); eq->set(gid[k], g[k]); }
         out = measure(); if (!out.valid) break; }
     rep.errAfter = bandError(ref, out);
-    if (rep.errAfter >= rep.errBefore) { rep.note = "o ajuste automatico nao melhorou o balanco espectral: mantive o plano original"; return rep; }   // nunca piora
+    if (rep.errAfter >= rep.errBefore) { rep.note = TRS("o ajuste automatico nao melhorou o balanco espectral: mantive o plano original"); return rep; }   // nunca piora
     auto& pp = plan.chain[(size_t) eqIdx]; for (int k = 0; k < 6; ++k) { rep.gains[k] = g[k]; bool set = false; for (auto& kv : pp.params) if (kv.first == gid[k]) { kv.second = juce::var((double) g[k]); set = true; } if (!set) pp.params.emplace_back(gid[k], juce::var((double) g[k])); }
-    rep.done = true; rep.note = "balanco espectral aproximado da referencia: erro " + std::to_string((int) std::lround(rep.errBefore * 10) / 10.0).substr(0, 4) + " dB -> " + std::to_string((int) std::lround(rep.errAfter * 10) / 10.0).substr(0, 4) + " dB (medido no ruido rosa de teste)"; return rep;
+    rep.done = true; rep.note = TRS("balanco espectral aproximado da referencia: erro ") + std::to_string((int) std::lround(rep.errBefore * 10) / 10.0).substr(0, 4) + " dB -> " + std::to_string((int) std::lround(rep.errAfter * 10) / 10.0).substr(0, 4) + TRS(" dB (medido no ruido rosa de teste)"); return rep;
 }
 
 } // namespace pb::lt
