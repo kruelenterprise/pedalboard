@@ -28,3 +28,6 @@
 [submodule "external/delay"]
 	path = external/delay
 	url = https://github.com/kruelenterprise/delay.git
+[submodule "external/signature-series"]
+	path = external/signature-series
+	url = https://github.com/kruelenterprise/signature-series

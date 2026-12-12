@@ -14,6 +14,7 @@
 #include "VocalPedal.h"
 #include "PrismPedal.h"
 #include "AetherPedal.h"
+#include "ValveSoloPedal.h"
 #endif
 #include <functional>
 #include <string>
@@ -55,6 +56,7 @@ private:
         items.push_back({ "prism", "PRISM", "MULTIDIMENSIONAL VALVE CHORUS", Category::Modulation, [] { return std::unique_ptr<Pedal>(new PrismPedal()); }, false });
         items.push_back({ "aether", "AETHER", "HYBRID MULTIDIMENSIONAL VALVE REVERB", Category::Reverb, [] { return std::unique_ptr<Pedal>(new AetherPedal()); }, false });
         items.push_back({ "chronos", "CHRONOS DELAY", "TEMPORAL MULTIDIMENSIONAL VALVE ENGINE", Category::Delay, [] { return std::unique_ptr<Pedal>(new ChronosPedal()); }, false });
+        items.push_back({ "valvesolo", "VALVE SOLO DISTORTION", "GUITAR TUBE SOLO DISTORTION", Category::Distortion, [] { return std::unique_ptr<Pedal>(new ValveSoloPedal()); }, false });
         items.push_back({ "vocal", "VALVE ARCHITECT VOCAL", "ADVANCED VOCAL TUBE PREAMP", Category::Preamps, [] { return std::unique_ptr<Pedal>(new VocalPedal()); }, false });
 #endif
     }

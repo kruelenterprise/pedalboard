@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #   external/sustain  (kruelenterprise/sustain)   external/valoria  (kruelenterprise/valoria)   external/noisegate  (kruelenterprise/noisegate)   external/equalizer  (kruelenterprise/equalizer)   external/guitarpreamp  (kruelenterprise/guitarpreamp)   external/basspreamp  (kruelenterprise/basspreamp)   external/vocalpreamp  (kruelenterprise/vocalpreamp)
 option(PEDALBOARD_BUILTIN_EFFECTS "Embute os pedais da Kruel (submodulos external/*). OFF = so o PEDAL BOARD, efeitos entram como plugins VST3/AU" ON)
 if(PEDALBOARD_BUILTIN_EFFECTS)
-foreach(dep sustain valoria noisegate equalizer guitarpreamp basspreamp vocalpreamp chorus reverb delay)
+foreach(dep sustain valoria noisegate equalizer guitarpreamp basspreamp vocalpreamp chorus reverb delay signature-series)
   if(NOT EXISTS ${CMAKE_SOURCE_DIR}/external/${dep}/Source)
     message(FATAL_ERROR "Falta external/${dep}. Rode: git submodule update --init")
   endif()
@@ -29,7 +29,7 @@ FetchContent_MakeAvailable(JUCE)
 # Nucleo: Board + adaptadores (o motor do VALORIA precisa do JUCE audio_basics).
 # So external/valoria/Source entra no caminho de include; o SUSTAIN e incluido por caminho relativo (os dois tem DSP/ToneStack.h).
 add_library(pedalboard_core INTERFACE)
-target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source external/noisegate/Source external/equalizer/Source external/equalizer/Source/EqApp external/guitarpreamp/Source external/guitarpreamp/Source/ValveApp external/basspreamp/Source external/basspreamp/Source/BassApp external/vocalpreamp/Source external/vocalpreamp/Source/VocalApp external/chorus/Source external/reverb/Source external/delay/Source)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
+target_include_directories(pedalboard_core INTERFACE Source external/valoria/Source external/sustain/Source external/noisegate/Source external/equalizer/Source external/equalizer/Source/EqApp external/guitarpreamp/Source external/guitarpreamp/Source/ValveApp external/basspreamp/Source external/basspreamp/Source/BassApp external/vocalpreamp/Source external/vocalpreamp/Source/VocalApp external/chorus/Source external/reverb/Source external/delay/Source external/signature-series/valve-solo-distortion/Source)   # valoria ANTES de sustain: os dois tem DSP/ToneStack.h
 target_link_libraries(pedalboard_core INTERFACE juce::juce_audio_basics juce::juce_core juce::juce_recommended_config_flags)
 target_compile_definitions(pedalboard_core INTERFACE PB_BUILTIN_EFFECTS=$<BOOL:${PEDALBOARD_BUILTIN_EFFECTS}> JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 _USE_MATH_DEFINES PRISM_LICENSE_PUBKEY_HEX="" PRISM_PRODUCT_SLUG="chorus" PRISM_LICENSE_SERVER="")
 # Licenca do PRISM (embutido no app sem chave publica = sem cobranca aqui; so precisa linkar).
@@ -37,6 +37,13 @@ set(_ED external/chorus/Source/EdLicense)
 add_library(edlicense_embedded STATIC ${_ED}/EdLicense.cpp ${_ED}/third_party/ed25519/fe.c ${_ED}/third_party/ed25519/ge.c ${_ED}/third_party/ed25519/sc.c ${_ED}/third_party/ed25519/sha512.c ${_ED}/third_party/ed25519/verify.c)
 target_include_directories(edlicense_embedded PUBLIC external/chorus/Source)
 target_link_libraries(pedalboard_core INTERFACE edlicense_embedded)
+# Motor do VALVE SOLO DISTORTION (signature-series): so o DSP, sem JUCE.
+if(PEDALBOARD_BUILTIN_EFFECTS)
+  add_library(vsd_core STATIC external/signature-series/valve-solo-distortion/Source/DSP/ValveSoloProcessor.cpp)
+  target_include_directories(vsd_core PUBLIC external/signature-series/valve-solo-distortion/Source)
+  target_compile_features(vsd_core PUBLIC cxx_std_20)
+  target_link_libraries(pedalboard_core INTERFACE vsd_core)
+endif()
 
 # Hospedagem de plugins externos (VST3 em todos os sistemas; AU no macOS) para o campo "ADICIONAR EFEITO".
 add_library(pedalboard_host INTERFACE)
@@ -45,7 +52,7 @@ target_compile_definitions(pedalboard_host INTERFACE JUCE_PLUGINHOST_VST3=1 $<$<
 
 enable_testing()
 if(PEDALBOARD_BUILTIN_EFFECTS)
-foreach(t board guard learntone valoria gate latency recleak chronos_pedal i18n)
+foreach(t board guard learntone valoria gate latency recleak chronos_pedal i18n valvesolo)
   add_executable(test_${t} Tests/test_${t}.cpp)
   target_link_libraries(test_${t} PRIVATE pedalboard_core)
   add_test(NAME ${t} COMMAND test_${t})
