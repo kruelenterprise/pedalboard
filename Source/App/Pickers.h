@@ -1,4 +1,5 @@
 #pragma once
+#include "I18n.h"
 // PEDAL BOARD - seletor de arquivos PROPRIO do app (no lugar da janela do sistema): painel grafite com contorno laranja, lugares
 // (Musica, Mesa, Documentos, Downloads...), lista com icones, busca, nome do arquivo (salvar) e botoes em portugues. Abre sobre a interface.
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -9,19 +10,19 @@ namespace pbui {
 class FilePicker : public juce::Component, private juce::ListBoxModel {
 public:
     struct Options {
-        juce::String title, primary = "ABRIR", patterns = "*"; juce::File start; bool save = false; juce::String defaultName; bool dirsAsFiles = false;   // dirsAsFiles: pacotes .vst3/.component sao "arquivos"
+        juce::String title, primary = TR("ABRIR"), patterns = "*"; juce::File start; bool save = false; juce::String defaultName; bool dirsAsFiles = false;   // dirsAsFiles: pacotes .vst3/.component sao "arquivos"
     };
     FilePicker(Options o, std::function<void(juce::File)> done) : opt(std::move(o)), onDone(std::move(done)), wildcard(opt.patterns, "*", "") {
         dir = opt.start.isDirectory() ? opt.start : juce::File::getSpecialLocation(juce::File::userHomeDirectory);
         auto place = [this](const juce::String& label, const juce::File& f) { if (!f.isDirectory()) return; auto b = std::make_unique<juce::TextButton>(label); b->onClick = [this, f] { enter(f); }; b->setTooltip(f.getFullPathName()); addAndMakeVisible(*b); places.push_back(std::move(b)); };
-        place(juce::String::fromUTF8("M\xc3\xbasica"), juce::File::getSpecialLocation(juce::File::userMusicDirectory)); place("Mesa", juce::File::getSpecialLocation(juce::File::userDesktopDirectory));
+        place(TR("M\xc3\xbasica"), juce::File::getSpecialLocation(juce::File::userMusicDirectory)); place("Mesa", juce::File::getSpecialLocation(juce::File::userDesktopDirectory));
         place("Documentos", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)); place("Downloads", juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Downloads"));
-        place("Pasta pessoal", juce::File::getSpecialLocation(juce::File::userHomeDirectory)); place("Discos", juce::File("/Volumes"));
+        place(TR("Pasta pessoal"), juce::File::getSpecialLocation(juce::File::userHomeDirectory)); place("Discos", juce::File("/Volumes"));
         list.setModel(this); list.setRowHeight(34); list.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff0b0c0d)); list.setColour(juce::ListBox::outlineColourId, BrandLook::edge); list.setOutlineThickness(1); addAndMakeVisible(list);
-        filter.setTextToShowWhenEmpty(juce::String::fromUTF8("Buscar nesta pasta..."), BrandLook::dimTxt); filter.onTextChange = [this] { refresh(); }; filter.setFont(juce::FontOptions(16.f)); addAndMakeVisible(filter);
-        nameField.setText(opt.defaultName, false); nameField.setReadOnly(!opt.save); nameField.setTextToShowWhenEmpty(opt.save ? "Nome do arquivo" : "Nenhum arquivo selecionado", BrandLook::dimTxt); nameField.setFont(juce::FontOptions(16.f)); nameField.onTextChange = [this] { updateOk(); }; nameField.onReturnKey = [this] { accept(); }; addAndMakeVisible(nameField);
-        up.setButtonText(juce::String::fromUTF8("\xe2\x86\x91 SUBIR")); up.onClick = [this] { enter(dir.getParentDirectory()); }; up.setTooltip(juce::String::fromUTF8("Subir para a pasta de cima")); addAndMakeVisible(up);
-        ok.setButtonText(opt.primary); ok.onClick = [this] { accept(); }; addAndMakeVisible(ok); cancel.setButtonText("CANCELAR"); cancel.onClick = [this] { finish(juce::File()); }; addAndMakeVisible(cancel);
+        filter.setTextToShowWhenEmpty(TR("Buscar nesta pasta..."), BrandLook::dimTxt); filter.onTextChange = [this] { refresh(); }; filter.setFont(juce::FontOptions(16.f)); addAndMakeVisible(filter);
+        nameField.setText(opt.defaultName, false); nameField.setReadOnly(!opt.save); nameField.setTextToShowWhenEmpty(opt.save ? TR("Nome do arquivo") : TR("Nenhum arquivo selecionado"), BrandLook::dimTxt); nameField.setFont(juce::FontOptions(16.f)); nameField.onTextChange = [this] { updateOk(); }; nameField.onReturnKey = [this] { accept(); }; addAndMakeVisible(nameField);
+        up.setButtonText(TR("\xe2\x86\x91 SUBIR")); up.onClick = [this] { enter(dir.getParentDirectory()); }; up.setTooltip(TR("Subir para a pasta de cima")); addAndMakeVisible(up);
+        ok.setButtonText(opt.primary); ok.onClick = [this] { accept(); }; addAndMakeVisible(ok); cancel.setButtonText(TR("CANCELAR")); cancel.onClick = [this] { finish(juce::File()); }; addAndMakeVisible(cancel);
         setWantsKeyboardFocus(true); refresh();
     }
     void paint(juce::Graphics& g) override {
@@ -29,7 +30,7 @@ public:
         g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(17.f).withKerningFactor(0.14f)); g.drawText(opt.title, 24, 14, getWidth() - 48, 32, juce::Justification::centredLeft);
         g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(14.f)); g.drawFittedText(dir.getFullPathName(), 24, 52, getWidth() - 48, 22, juce::Justification::centredLeft, 1, 0.8f);
         g.setColour(BrandLook::edge); g.drawLine(24.f, 48.f, (float) getWidth() - 24.f, 48.f, 1.f);
-        if (shown.isEmpty()) { g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String::fromUTF8("Nada para mostrar aqui (filtro: ") + opt.patterns + ")", list.getBounds(), juce::Justification::centred); }
+        if (shown.isEmpty()) { g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(16.f)); g.drawText(TR("Nada para mostrar aqui (filtro: ") + opt.patterns + ")", list.getBounds(), juce::Justification::centred); }
     }
     void resized() override {
         auto r = getLocalBounds().reduced(24); r.removeFromTop(30 + 8 + 26);
@@ -57,7 +58,7 @@ private:
     void accept() {
         if (opt.save) { auto n = nameField.getText().trim(); if (n.isEmpty()) return; juce::File f = dir.getChildFile(juce::File::createLegalFileName(n)); const auto ext = opt.patterns.upToFirstOccurrenceOf(";", false, false).fromFirstOccurrenceOf("*", false, false);
             if (ext.isNotEmpty() && !f.hasFileExtension(ext.fromFirstOccurrenceOf(".", false, false))) f = f.withFileExtension(ext.fromFirstOccurrenceOf(".", false, false));
-            if (f.exists()) { juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle("Substituir?").withMessage(juce::String::fromUTF8("O arquivo \"") + f.getFileName() + juce::String::fromUTF8("\" j\xc3\xa1 existe. Substituir?")).withButton("Substituir").withButton("Cancelar").withAssociatedComponent(this), [this, f](int r) { if (r == 1) finish(f); }); return; }
+            if (f.exists()) { juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle(TR("Substituir?")).withMessage(TR("O arquivo \"") + f.getFileName() + TR("\" j\xc3\xa1 existe. Substituir?")).withButton("Substituir").withButton("Cancelar").withAssociatedComponent(this), [this, f](int r) { if (r == 1) finish(f); }); return; }
             finish(f); return; }
         if (picked != juce::File()) finish(picked);
     }

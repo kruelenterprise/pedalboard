@@ -1,4 +1,5 @@
 #pragma once
+#include "I18n.h"
 // PEDAL BOARD - editor generico de um pedal (todos os controles em sliders/chaves/listas), aberto sobre a cadeia ao clicar num pedal.
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Board/Pedal.h"
@@ -50,7 +51,7 @@ public:
         titleLabel.setText(title, juce::dontSendNotification); titleLabel.setFont(juce::FontOptions(26.f, juce::Font::bold)); titleLabel.setColour(juce::Label::textColourId, text); addAndMakeVisible(titleLabel);
         power.setClickingTogglesState(true); power.setToggleState(!p.bypass.load(), juce::dontSendNotification); power.setColour(juce::TextButton::buttonOnColourId, on.darker(0.3f)); power.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff4a2a2a));
         power.onClick = [this] { pedal.bypass.store(!power.getToggleState()); updatePower(); }; addAndMakeVisible(power); updatePower();
-        close.setButtonText("FECHAR"); close.onClick = [this] { if (onClose) onClose(); }; addAndMakeVisible(close);
+        close.setButtonText(TR("FECHAR")); close.onClick = [this] { if (onClose) onClose(); }; addAndMakeVisible(close);
         for (int i = 0; i < p.numParams(); ++i) { rows.push_back(std::make_unique<ParamRow>(p, i)); content.addAndMakeVisible(*rows.back()); }
         view.setViewedComponent(&content, false); view.setScrollBarsShown(true, false); addAndMakeVisible(view);
     }
