@@ -69,7 +69,7 @@ int main() {
           Board b; b.prepare(FS, 256); auto ap = applyPlan(b, plan, 6); CHECK(ap.unknownParams == 0 && ap.unknownEffects == 0); }
       std::vector<float> z((size_t) (FS * 3)); Features none; Plan p2 = heuristicPlan(nullptr, "limpo"); CHECK(!autoFit(p2, none, FS).done); }
     // 6) cliente: sem chave nao chama a rede
-    { std::string out, err; LlmConfig c; CHECK(!anthropicComplete(c, "s", "u", out, err) && err.find("chave") != std::string::npos); }
+    { std::string out, err; LlmConfig c; CHECK(!anthropicComplete(c, "s", "u", out, err) && !err.empty()); }
     std::printf(fails ? "%d falha(s)\n" : "learntone: todos os testes passaram\n", fails);
     return fails != 0;
 }

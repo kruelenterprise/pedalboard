@@ -30,6 +30,7 @@
 #include "VocalApp/VocalState.h"
 #include "Prism/PrismChannel.h"          // PRISM: motor, gravador e estado entram antes, fora de namespace
 #include "PrismApp/PrismState.h"
+#include "EdLicense/JuceAdapter.h"      // licenca do PRISM: fora de namespace (a biblioteca edlicense define ::edlic)
 #include "Aether/AetherChannel.h"          // AETHER: motor, gravador, estado e pecas de interface entram antes, fora de namespace
 #include "Aether/AetherCapture.h"
 #include "AetherApp/AetherState.h"
