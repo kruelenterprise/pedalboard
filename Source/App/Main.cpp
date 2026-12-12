@@ -4,7 +4,7 @@
 class PedalBoardApp : public juce::JUCEApplication {
 public:
     const juce::String getApplicationName() override { return "PEDAL BOARD"; }
-    const juce::String getApplicationVersion() override { return "0.3.0"; }
+    const juce::String getApplicationVersion() override { return "0.3.1"; }
     void initialise(const juce::String& args) override {
         if (args.startsWith("--selftest-snap")) { auto c = std::make_unique<MainComponent>(); std::printf("SNAP %s\n", c->snapSelfTest().toRawUTF8()); std::fflush(stdout); c = nullptr; quit(); return; }
         if (args.startsWith("--selftest-timbre")) { auto c = std::make_unique<MainComponent>(); const auto r = args.contains("save") ? c->timbreSelfTestSave() : c->timbreSelfTestLoad(); std::printf("TIMBRE %s\n", r.toRawUTF8()); std::fflush(stdout); c = nullptr; quit(); return; }
@@ -33,7 +33,7 @@ public:
             if (args.contains("--picker=")) c->pickerForTest(juce::File(args.fromFirstOccurrenceOf("--picker=", false, false).upToFirstOccurrenceOf(" ", false, false)));
             if (args.contains("--takes")) { std::vector<juce::File> w; const auto d = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pb_takes_prev"); d.createDirectory(); juce::WavAudioFormat wf; for (int k = 0; k < 3; ++k) { const auto f = d.getChildFile(juce::String("Take guitarra ") + juce::String(k + 1) + ".wav"); f.deleteFile(); std::unique_ptr<juce::FileOutputStream> os(f.createOutputStream()); if (!os) continue; std::unique_ptr<juce::AudioFormatWriter> wr(wf.createWriterFor(os.get(), 48000.0, 2, 24, {}, 0)); if (!wr) continue; os.release(); juce::AudioBuffer<float> b(2, 48000 * (3 + k * 4)); for (int i = 0; i < b.getNumSamples(); ++i) { const float v = 0.3f * (float) std::sin(2 * M_PI * (200.0 + 80 * k) * i / 48000.0); b.setSample(0, i, v); b.setSample(1, i, v); } wr->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()); w.push_back(f); } c->takesForTest(w, args.contains("--ask")); if (args.contains("--download")) { c->downloadForTest(); juce::Thread::sleep(3500); } } if (args.contains("--lib")) c->showPageForTest(1, args.contains("--dyn") ? 0 : -1); c->setSize(1336, 797); auto shot = c->createComponentSnapshot(c->getLocalBounds());
             juce::FileOutputStream out(juce::File(args.fromFirstOccurrenceOf("=", false, false).upToFirstOccurrenceOf(" ", false, false))); if (out.openedOk()) juce::PNGImageFormat().writeImageToStream(shot, out); quit(); return; }
-        window = std::make_unique<MainWindow>(getApplicationName() + " 0.3");
+        window = std::make_unique<MainWindow>(getApplicationName() + " 0.3.1");
     }
     void shutdown() override { window = nullptr; }
     void systemRequestedQuit() override {

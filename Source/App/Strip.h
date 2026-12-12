@@ -304,8 +304,24 @@ private:
 public:
     void setReference(const juce::File& f) {
         refFile = f; feats = {}; analysing = true; hk.repaint(); auto a = alive; juce::AudioFormatManager* fm = &formats; const juce::String path = f.getFullPathName();
-        std::thread([this, a, fm, path] { std::string err; auto ft = loadAndAnalyse(*fm, juce::File(path), err); juce::MessageManager::callAsync([this, a, ft, err] { if (!*a) return; analysing = false; feats = ft;
-            if (!ft.valid) { refFile = juce::File(); hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL ANALISAR: ") + juce::String(err), 7000); } else hk.flash(juce::String::fromUTF8("REFER\xc3\x8aNCIA ANALISADA NO SEU COMPUTADOR (") + juce::String((int) ft.seconds) + " s). " + juce::String::fromUTF8("Agora descreva o timbre e clique ANALISAR E CRIAR."), 5000); hk.repaint(); }); }).detach();
+        std::thread([this, a, fm, path] { std::string err; auto ft = loadAndAnalyse(*fm, juce::File(path), err); juce::MessageManager::callAsync([this, a, ft, err, path] { if (!*a) return; analysing = false; feats = ft;
+            if (!ft.valid) { refFile = juce::File(); hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSSÍVEL ANALISAR: ") + juce::String(err), 7000); } else hk.flash(juce::String::fromUTF8("REFER\xc3\x8aNCIA ANALISADA NO SEU COMPUTADOR (") + juce::String((int) ft.seconds) + " s). " + juce::String::fromUTF8("Agora descreva o timbre e clique ANALISAR E CRIAR."), 5000); if (ft.valid) addReferenceToRecorder(juce::File(path)); hk.repaint(); }); }).detach();
+    }
+    // Deixa a musica de referencia ouvivel: vira um take do gravador (selecionado), que toca pela cadeia com o PLAY. So fica no computador do usuario.
+    void addReferenceToRecorder(const juce::File& f) {
+        auto a = alive; juce::AudioFormatManager* fm = &formats; const juce::String path = f.getFullPathName(), nm = f.getFileNameWithoutExtension();
+        std::thread([this, a, fm, path, nm] {
+            const juce::File tmp = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pb_ref_" + juce::String::toHexString(juce::Time::currentTimeMillis()) + ".wav"); bool ok = false;
+            { std::unique_ptr<juce::AudioFormatReader> rd(fm->createReaderFor(juce::File(path)));
+              if (rd && rd->lengthInSamples > 0) { const juce::int64 n = std::min<juce::int64>(rd->lengthInSamples, (juce::int64) (rd->sampleRate * 600.0));   // ate 10 min (limite do gravador)
+                  juce::WavAudioFormat wav; if (auto os = tmp.createOutputStream()) { if (std::unique_ptr<juce::AudioFormatWriter> wr { wav.createWriterFor(os.get(), rd->sampleRate, (unsigned int) std::min(2u, rd->numChannels), 24, {}, 0) }) { os.release(); ok = wr->writeFromAudioReader(*rd, 0, n); } } } }
+            juce::MessageManager::callAsync([this, a, tmp, nm, ok] { if (!*a) { tmp.deleteFile(); return; }
+                if (!ok) { tmp.deleteFile(); hk.flash(juce::String::fromUTF8("N\xc3\x83O FOI POSS\xc3\x8dVEL COLOCAR A REFER\xc3\x8aNCIA NO GRAVADOR"), 5000); return; }
+                const auto before = ids(board.recDry);
+                if (board.recDry.importWav(tmp.getFullPathName().toStdString(), ("Ref: " + nm).toStdString())) { for (auto& t : board.recDry.takes()) if (!before.count(t.id)) board.recDry.selectTake(t.id);
+                    board.recDry.refreshPeaks(); board.playMode = (int) pb::Board::PlayMode::DryThroughChain;
+                    hk.flash(juce::String::fromUTF8("REFER\xc3\x8aNCIA NO GRAVADOR: aperte PLAY para ouvir (toca pela sua cadeia)"), 6000); }
+                tmp.deleteFile(); hk.repaint(); }); }).detach();
     }
     void setReferenceSync(const juce::File& f) { std::string err; refFile = f; feats = loadAndAnalyse(formats, f, err); if (!feats.valid) refFile = juce::File(); }   // so para a captura de tela de teste
     // Decodifica no maximo o trecho do meio de 120 s (nao carrega a musica inteira) e mede. Sem rede.
