@@ -62,7 +62,7 @@ public:
                 if (k == 1 && board.guard.tripped.load()) { board.guard.reset(); hk.flash(juce::String::fromUTF8("SA\xc3\x8d" "DA LIBERADA (prote\xc3\xa7\xc3\xa3o rearmada)"), 2500); }
                 if (e.getNumberOfClicks() >= 2) { setGain(k, 0.f); knobStartDb = 0.f; } return true; } }
         if (kRecVol.contains(p)) { knob = 2; knobStartDb = board.recOutDb.load(); knobStartY = e.getPosition().y; if (e.getNumberOfClicks() >= 2) { board.recOutDb.store(0.f); knobStartDb = 0.f; } return true; }
-        if (kRecBar.contains(p) || kRecWave.contains(p)) { if (seekTo(p)) { barDrag = true; return true; } }
+        if (kRecBar.contains(p)) { if (seekTo(p)) { barDrag = true; return true; } }
         return false;
     }
     bool drag(const juce::MouseEvent& e, juce::Point<float> p) {
@@ -76,7 +76,7 @@ public:
         for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) { recButton(i); return true; }
         if (kRecDownload.contains(p)) { downloadTake(); return true; }
         if (kRecFolder.contains(p)) { openTakes(); return true; } if (kRecTrash.contains(p)) { if (board.recDry.hasTake() && !board.recording()) openTakes(true); else hk.flash(juce::String::fromUTF8("N\xc3\x83O H\xc3\x81 TAKE PARA APAGAR"), 2500); return true; }
-        if (R(1134.f, 160.f, 24.f, 24.f).contains(p) && refFile != juce::File() && !busy) { clearReference(); return true; } if (kLtUpload.contains(p)) { chooseReference(); return true; } if (kLtGo.contains(p)) { analyseAndCreate(); return true; } if (kLtGear.contains(p)) { gearMenu(); return true; }
+        if (R(kLtUpload.getRight() - 34.f, kLtUpload.getY() + 6.f, 24.f, 24.f).contains(p) && refFile != juce::File() && !busy) { clearReference(); return true; } if (kLtUpload.contains(p)) { chooseReference(); return true; } if (kLtGo.contains(p)) { analyseAndCreate(); return true; } if (kLtGear.contains(p)) { gearMenu(); return true; }
         return false;
     }
     bool wantsPoint(juce::Point<float> p) const { return kInKnob.expanded(8).contains(p) || kOutKnob.expanded(8).contains(p) || kRecPanel.contains(p) || kLtPanel.contains(p); }
@@ -89,14 +89,13 @@ public:
         static const char* tb[5] = { "REC: grava a entrada (DRY) e a sa\xc3\xad" "da final (WET) da cadeia. Clique de novo para parar. At\xc3\xa9 10 minutos.", "PLAY: toca o take. DRY = o take entra na cadeia (voc\xc3\xaa ouve o timbre com ele); WET = toca como foi gravado. Escolha no \xc3\xad" "cone da pasta.", "PAUSE: pausa a reprodu\xc3\xa7\xc3\xa3o.", "STOP: para a grava\xc3\xa7\xc3\xa3o ou a reprodu\xc3\xa7\xc3\xa3o e volta ao in\xc3\xad" "cio.", "LOOP: repete o take." };
         for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) return juce::String::fromUTF8(tb[i]);
         if (kRecVol.contains(p)) return juce::String::fromUTF8("VOLUME DE SA\xc3\x8d" "DA DO GRAVADOR: s\xc3\xb3 do take que est\xc3\xa1 tocando (o som ao vivo continua pelo INPUT/OUTPUT). Todo apagado = MUDO; todo aceso = +12 dB; 0 dB fica a 83 %. Arraste para cima/baixo; duplo clique volta a 0 dB. Acima de 0 dB o pico pode cortar.");
-        if (kRecWave.contains(p)) return juce::String::fromUTF8("Forma de onda do take. Clique para ir a esse ponto.");
         if (kRecBar.contains(p)) return juce::String::fromUTF8("Posi\xc3\xa7\xc3\xa3o no take. Arraste para avan\xc3\xa7" "ar ou voltar.");
         if (kRecDownload.contains(p)) return juce::String::fromUTF8("BAIXAR: salva o take selecionado (WAV 24 bits, com a cadeia/WET) direto na pasta Downloads. Para escolher outra pasta ou baixar o DRY, use o painel de takes (pasta).");
         if (kRecFolder.contains(p)) return juce::String::fromUTF8("Takes: abre o painel para escolher, ouvir, importar WAV, exportar DRY/WET, modo de reprodu\xc3\xa7\xc3\xa3o e apagar.");
         if (kRecTrash.contains(p)) return juce::String::fromUTF8("Apagar o take selecionado (confirma na linha do painel de takes).");
         if (kRecTime.contains(p)) return juce::String::fromUTF8("Tempo atual / dura\xc3\xa7\xc3\xa3o m\xc3\xa1xima da grava\xc3\xa7\xc3\xa3o (10 min).");
         if (kLtRequest.contains(p)) return juce::String::fromUTF8("Escreva o timbre que voc\xc3\xaa quer (instrumento, estilo, ambiente). Enter = ANALISAR E CRIAR.");
-        if (R(1134.f, 160.f, 24.f, 24.f).contains(p) && refFile != juce::File()) return juce::String::fromUTF8("Remover o \xc3\xa1udio de refer\xc3\xaancia (o LEARN TONE volta a usar s\xc3\xb3 o texto do pedido).");
+        if (R(kLtUpload.getRight() - 34.f, kLtUpload.getY() + 6.f, 24.f, 24.f).contains(p) && refFile != juce::File()) return juce::String::fromUTF8("Remover o \xc3\xa1udio de refer\xc3\xaancia (o LEARN TONE volta a usar s\xc3\xb3 o texto do pedido).");
         if (kLtUpload.contains(p)) return juce::String::fromUTF8("Envie a m\xc3\xbasica/\xc3\xa1udio de refer\xc3\xaancia (MP3, WAV, FLAC, AIFF). A an\xc3\xa1lise \xc3\xa9 feita no seu computador; o \xc3\xa1udio nunca \xc3\xa9 enviado.");
         if (kLtGo.contains(p)) return juce::String::fromUTF8("ANALISAR E CRIAR: mede a refer\xc3\xaancia e monta a cadeia do timbre pedido (com IA se houver chave; sen\xc3\xa3o, plano offline). Voc\xc3\xaa pode DESFAZER pela engrenagem.");
         if (kLtGear.contains(p)) return juce::String::fromUTF8("Ajustes do LEARN TONE: chave da IA, modelo, modo offline, desfazer o \xc3\xbaltimo timbre e privacidade.");
@@ -117,7 +116,7 @@ private:
     void paintKnob(juce::Graphics& g, R box, float db, float levelL, float levelR, bool clip, R meter, bool isOut) {
         if (isOut) { mOutLv = std::max(board.outPeakL.load(), mOutLv * 0.86f); mOutRv = std::max(board.outPeakR.load(), mOutRv * 0.86f); levelL = mOutLv; levelR = mOutRv; }
         const auto c = box.getCentre(); const float pi = juce::MathConstants<float>::pi;
-        hk.cover(g, R(c.x - 50.f, c.y - 45.f, 100.f, 90.f)); hk.cover(g, R(c.x - 44.f, 199.f, 88.f, 24.f));
+        g.setColour(juce::Colour(0xff0e0a07)); g.fillRect(R(c.x - 52.f, c.y - 50.f, 104.f, 100.f)); g.setColour(juce::Colour(0xff120e0a)); g.fillRect(R(c.x - 46.f, c.y + 38.f, 92.f, 28.f));   // fundo escuro da arte bronze (a media das bordas pegaria o aro claro)
         const float rr = 44.f, lim = pi * 0.75f; juce::Path track; track.addCentredArc(c.x, c.y, rr, rr, 0.f, -lim, lim, true);
         g.setColour(juce::Colour(0xff2b2d30)); g.strokePath(track, juce::PathStrokeType(3.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         const float ang = juce::jlimit(-1.f, 1.f, db / 24.f) * lim; juce::Path lit; lit.addCentredArc(c.x, c.y, rr, rr, 0.f, std::min(0.f, ang), std::max(0.f, ang), true);
@@ -126,7 +125,7 @@ private:
         juce::ColourGradient grad(juce::Colour(0xff9a9ca0), c.x - 16, c.y - 20, juce::Colour(0xff1d1e20), c.x + 20, c.y + 24, false); g.setGradientFill(grad); g.fillEllipse(c.x - 31, c.y - 31, 62, 62);
         g.setColour(juce::Colour(0xff050506)); g.drawEllipse(c.x - 31, c.y - 31, 62, 62, 1.5f);
         g.setColour(pbui::orange); juce::Path tick; tick.addRoundedRectangle(-1.6f, -27.f, 3.2f, 13.f, 1.6f); g.fillPath(tick, juce::AffineTransform::rotation(ang).translated(c.x, c.y));
-        g.setColour(isOut && board.guard.tripped.load() ? juce::Colour(0xffff5a4a) : pbui::text); g.setFont(juce::FontOptions(15.f)); g.drawText(isOut && board.guard.tripped.load() ? "MUTE" : juce::String(db, 1) + " dB", R(c.x - 44.f, 202.f, 88.f, 20.f), juce::Justification::centred);
+        g.setColour(isOut && board.guard.tripped.load() ? juce::Colour(0xffff5a4a) : pbui::text); g.setFont(juce::FontOptions(15.f)); g.drawText(isOut && board.guard.tripped.load() ? "MUTE" : juce::String(db, 1) + " dB", R(c.x - 44.f, c.y + 40.f, 88.f, 20.f), juce::Justification::centred);
         // medidor: 2 colunas x 22 segmentos
         g.setColour(juce::Colour(0xff08090a)); g.fillRoundedRectangle(meter.reduced(2.f, 2.f), 3.f);
         for (int col = 0; col < 2; ++col) { const float lv = col == 0 ? levelL : levelR; const float d = juce::Decibels::gainToDecibels(lv, -60.f);
@@ -143,7 +142,7 @@ private:
         hk.cover(g, kRecDot); g.setColour(rec ? juce::Colour(0xffff2a22) : juce::Colour(0xff5a1210)); g.fillEllipse(kRecDot.reduced(3.f)); if (rec && ((juce::Time::getMillisecondCounter() / 500) & 1)) { g.setColour(juce::Colour(0x55ff2a22)); g.fillEllipse(kRecDot.expanded(1.f)); }
         { juce::String stt; juce::Colour sc = pbui::dim; const bool wetMode = board.playMode.load() == 1; if (rec) { stt = juce::String::fromUTF8("\xe2\x97\x8f GRAVANDO (entrada DRY + sa\xc3\xad" "da WET)"); sc = juce::Colour(0xffff4a3a); } else if (st == prismrec::State::Play) { stt = juce::String::fromUTF8("\xe2\x96\xb6 TOCANDO O TAKE (") + (wetMode ? "WET" : "DRY pela cadeia") + ")" + (board.recOutDb.load() <= -60.f ? "  |  VOL MUDO" : ""); sc = pbui::orange; }
           else if (st == prismrec::State::Paused) { stt = juce::String::fromUTF8("\xe2\x9d\x9a\xe2\x9d\x9a PAUSADO"); sc = pbui::orange; } else stt = juce::String::fromUTF8("AO VIVO (o gravador est\xc3\xa1 parado)");
-          g.setColour(juce::Colour(0xff0c0d0f)); g.fillRect(R(420.f, 105.f, 335.f, 20.f)); g.setColour(sc); g.setFont(juce::FontOptions(12.f, juce::Font::bold)); g.drawText(stt, R(420.f, 106.f, 335.f, 18.f), juce::Justification::centredRight); }
+          g.setColour(juce::Colour(0xff120f0c)); g.fillRect(R(440.f, 126.f, 288.f, 22.f)); g.setColour(sc); g.setFont(juce::FontOptions(13.f, juce::Font::bold)); g.drawText(stt, R(440.f, 127.f, 286.f, 20.f), juce::Justification::centredRight); }
         hk.cover(g, kRecTime); g.setColour(pbui::text); g.setFont(juce::FontOptions(14.f)); g.drawText(hms(board.recSeconds()) + " / 10:00:00", kRecTime, juce::Justification::centredLeft);
         hk.cover(g, kRecWave.expanded(1.f)); g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(kRecWave, 6.f); g.setColour(juce::Colour(0xff2c2e31)); g.drawRoundedRectangle(kRecWave, 6.f, 1.2f);
         const auto inner = kRecWave.reduced(6.f, 6.f); const float midY = inner.getCentreY(), hh = inner.getHeight() * 0.5f; g.setColour(juce::Colour(0xfff08a1c));
@@ -196,7 +195,7 @@ private:
     void refreshTakeNames() {}
     void selectByName(const std::string& name) { for (auto& t : board.recDry.takes()) if (t.name == name) board.recDry.selectTake(t.id); for (auto& t : board.recWet.takes()) if (t.name == name) board.recWet.selectTake(t.id); board.recDry.refreshPeaks(); board.recWet.refreshPeaks(); hk.repaint(); }
     // ---- takes: painel proprio (no lugar de menu + janelas de sistema)
-    void openTakes(bool askDeleteSelected = false) { if (!board.recorderReady() || !hk.openOverlay) return; hk.openOverlay(std::make_unique<TakesPanel>(*this, askDeleteSelected), R(400, 250, 1050, 560)); }
+    void openTakes(bool askDeleteSelected = false) { if (!board.recorderReady() || !hk.openOverlay) return; hk.openOverlay(std::make_unique<TakesPanel>(*this, askDeleteSelected), R(380, 270, 1050, 560)); }
     void selectTake(const prismrec::Take& t) {
         board.stopAll(); if (!t.name.empty()) selectByName(t.name); board.recDry.selectTake(t.id); board.recDry.refreshPeaks(); hk.repaint(); }
     void importWav() {
@@ -289,13 +288,12 @@ private:
     };
 
     // ---- LEARN TONE
-    static constexpr float kClearX = 1134.f;
-    void paintLearn(juce::Graphics& g) {
-        g.setColour(juce::Colour(0xff0c0d0e)); g.fillRoundedRectangle(R(944.f, 160.f, 216.f, 54.f), 10.f); g.setColour(pbui::text); g.setFont(juce::FontOptions(14.5f)); const bool have = refFile != juce::File();
-        g.drawFittedText(have ? refFile.getFileName() : juce::String::fromUTF8("Upload da M\xc3\xbasica / \xc3\x81udio"), juce::Rectangle<float>(950.f, 164.f, 180.f, 22.f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(11.5f)); g.drawText(analysing ? juce::String::fromUTF8("analisando o \xc3\xa1udio...") : (feats.valid ? juce::String((int) feats.seconds) + juce::String::fromUTF8(" s analisados \xe2\x80\xa2 pronto") : juce::String::fromUTF8("MP3 \xe2\x80\xa2 WAV \xe2\x80\xa2 FLAC \xe2\x80\xa2 AIFF")), R(950.f, 190.f, 204.f, 18.f), juce::Justification::centred);
-        if (have && !busy) { const R x(1134.f, 160.f, 24.f, 24.f); g.setColour(juce::Colour(0xff2a2c2f)); g.fillEllipse(x.reduced(2.f)); g.setColour(pbui::text); g.drawLine(x.getX() + 8.f, x.getY() + 8.f, x.getRight() - 8.f, x.getBottom() - 8.f, 1.8f); g.drawLine(x.getRight() - 8.f, x.getY() + 8.f, x.getX() + 8.f, x.getBottom() - 8.f, 1.8f); }
-        hk.cover(g, R(request.getX() > 0 ? 940.f : 940.f, 130.f, 505.f, 24.f)); // o campo de texto (componente) fica por cima
+        void paintLearn(juce::Graphics& g) {
+        g.setColour(juce::Colour(0xff0c0d0e)); g.fillRoundedRectangle(kLtUpload.reduced(3.f), 10.f); g.setColour(pbui::text); g.setFont(juce::FontOptions(14.5f)); const bool have = refFile != juce::File();
+        g.drawFittedText(have ? refFile.getFileName() : juce::String::fromUTF8("Upload da M\xc3\xbasica / \xc3\x81udio"), juce::Rectangle<float>(kLtUpload.getX() + 36.f, kLtUpload.getY() + 6.f, kLtUpload.getWidth() - 70.f, 22.f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(11.5f)); g.drawText(analysing ? juce::String::fromUTF8("analisando o \xc3\xa1udio...") : (feats.valid ? juce::String((int) feats.seconds) + juce::String::fromUTF8(" s analisados \xe2\x80\xa2 pronto") : juce::String::fromUTF8("MP3 \xe2\x80\xa2 WAV \xe2\x80\xa2 FLAC \xe2\x80\xa2 AIFF")), R(kLtUpload.getX() + 8.f, kLtUpload.getY() + 28.f, kLtUpload.getWidth() - 16.f, 18.f), juce::Justification::centred);
+        if (have && !busy) { const R x(kLtUpload.getRight() - 34.f, kLtUpload.getY() + 6.f, 24.f, 24.f); g.setColour(juce::Colour(0xff2a2c2f)); g.fillEllipse(x.reduced(2.f)); g.setColour(pbui::text); g.drawLine(x.getX() + 8.f, x.getY() + 8.f, x.getRight() - 8.f, x.getBottom() - 8.f, 1.8f); g.drawLine(x.getRight() - 8.f, x.getY() + 8.f, x.getX() + 8.f, x.getBottom() - 8.f, 1.8f); }
+        hk.cover(g, kLtRequest.expanded(3.f)); // o campo de texto (componente) fica por cima
         if (busy) { g.setColour(juce::Colour(0xe0201408)); g.fillRoundedRectangle(kLtGo, 12.f); g.setColour(pbui::orange); g.setFont(juce::FontOptions(15.f, juce::Font::bold)); g.drawText(juce::String::fromUTF8("CRIANDO O TIMBRE..."), kLtGo, juce::Justification::centred); }
     }
     void clearReference() { if (analysing) return; refFile = juce::File(); feats = {}; hk.flash(juce::String::fromUTF8("\xc3\x81UDIO DE REFER\xc3\x8aNCIA REMOVIDO"), 2500); hk.repaint(); }
