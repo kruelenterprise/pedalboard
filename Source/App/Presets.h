@@ -80,7 +80,7 @@ public:
     }
     void paint(juce::Graphics& g) override {
         auto b = getLocalBounds().toFloat(); g.setColour(BrandLook::bg); g.fillRoundedRectangle(b, 14.f); g.setColour(BrandLook::brand); g.drawRoundedRectangle(b.reduced(1.f), 14.f, 2.f);
-        g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(22.f, juce::Font::bold).withKerningFactor(0.08f)); g.drawText("PRESETS", 24, 14, 300, 32, juce::Justification::centredLeft);
+        g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(17.f).withKerningFactor(0.14f)); g.drawText("PRESETS", 24, 14, 300, 32, juce::Justification::centredLeft);
         g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(14.f));
         g.drawFittedText(U("Um preset guarda a cadeia inteira: os efeitos, a ordem, todos os ajustes e o liga/desliga de cada um. Carregar um preset troca a cadeia atual. Os snapshots (1 a 6) continuam sendo os atalhos r\xc3\xa1pidos para tocar ao vivo."),
                          juce::Rectangle<int>(24, 46, getWidth() - 48, 40), juce::Justification::topLeft, 2, 1.f);

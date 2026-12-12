@@ -246,7 +246,7 @@ private:
         }
         void paint(juce::Graphics& g) override {
             auto b = getLocalBounds().toFloat(); g.setColour(BrandLook::bg); g.fillRoundedRectangle(b, 14.f); g.setColour(BrandLook::brand); g.drawRoundedRectangle(b.reduced(1.f), 14.f, 2.f);
-            g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(22.f, juce::Font::bold).withKerningFactor(0.08f)); g.drawText("TAKES DO GRAVADOR", 24, 14, 420, 32, juce::Justification::centredLeft);
+            g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(17.f).withKerningFactor(0.14f)); g.drawText("TAKES DO GRAVADOR", 24, 14, 420, 32, juce::Justification::centredLeft);
             g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(14.f)); g.drawText(juce::String((int) rows.size()) + (rows.size() == 1 ? " take" : " takes") + juce::String::fromUTF8("  |  clique para selecionar, \xe2\x96\xb6 para ouvir, lixeira para apagar"), 24, 46, getWidth() - 48, 22, juce::Justification::centredLeft);
             if (rows.empty()) { g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(17.f)); g.drawText(juce::String::fromUTF8("Nenhum take ainda. Aperte REC na faixa do gravador."), list.getBounds(), juce::Justification::centred); }
         }

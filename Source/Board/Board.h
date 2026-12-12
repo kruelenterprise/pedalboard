@@ -44,6 +44,15 @@ public:
         std::swap(slots[(size_t) a], slots[(size_t) b]); std::swap(mix[(size_t) a], mix[(size_t) b]); return true;
     }
     void clear() { for (int i = 0; i < kSlots; ++i) { auto p = remove(i); (void) p; } }
+    // Troca a cadeia INTEIRA de uma vez (snapshots, presets): os novos pedais ja vem prontos; o som abaixa em ~3 ms, a troca e feita sob um unico
+    // lock e o som volta. Os pedais antigos ficam em `novos` (quem chama os destroi, fora do lock). Sem lacunas nem estalos.
+    void replaceAll(std::array<std::unique_ptr<Pedal>, kSlots>& novos) {
+        for (auto& p : novos) if (p) p->prepare(sampleRate, maxBlk);
+        duck.store(0.f); juce::Thread::sleep(18);
+        { const juce::SpinLock::ScopedLockType lock(lk);
+          for (int s = 0; s < kSlots; ++s) { std::swap(slots[(size_t) s], novos[(size_t) s]); mix[(size_t) s] = slots[(size_t) s] ? (slots[(size_t) s]->bypass.load() ? 0.f : 1.f) : 0.f; } }
+        duck.store(1.f);
+    }
 
     void prepare(double sr, int maxBlock) {
         sampleRate = sr; maxBlk = std::max(16, maxBlock); guard.prepare(sr);
@@ -128,6 +137,9 @@ private:
             const float rdb = recOutDb.load(std::memory_order_relaxed); const float target = playing ? (!std::isfinite(rdb) || rdb <= -60.f ? 0.f : std::pow(10.f, std::min(rdb, 12.f) / 20.f)) : 1.f;
             if (recG != target || recG != 1.f) { const float k = 1.f - std::exp(-1.f / (float) std::max(1.0, sampleRate * 0.002));
                 for (int i = 0; i < n; ++i) { recG += (target - recG) * k; l[i] = std::clamp(l[i] * recG, -1.f, 1.f); r[i] = std::clamp(r[i] * recG, -1.f, 1.f); } if (std::fabs(recG - target) < 1e-4f) recG = target; } }
+        { const float t = duck.load(std::memory_order_relaxed);             // troca de cadeia: rampa de ~3 ms (sem estalo)
+          if (duckG != t || duckG != 1.f) { const float k = 1.f - std::exp(-1.f / (float) std::max(1.0, sampleRate * 0.003));
+              for (int i = 0; i < n; ++i) { duckG += (t - duckG) * k; l[i] *= duckG; r[i] *= duckG; } if (std::fabs(duckG - t) < 1e-4f) duckG = t; } }
         guard.apply(l, r, n);                                               // microfonia detectada: saida silenciada
     }
     static float fin(float x) noexcept { return std::isfinite(x) ? x : 0.f; }
@@ -137,7 +149,7 @@ private:
     std::array<float, kSlots> mix{};
     juce::SpinLock lk;
     std::vector<float> scrL, scrR;
-    double sampleRate = 48000.0; int maxBlk = 512; juce::String recDir; float recG = 1.f; double recSr = 0.0; std::atomic<bool> recReady{false};
+    double sampleRate = 48000.0; int maxBlk = 512; juce::String recDir; float recG = 1.f, duckG = 1.f; std::atomic<float> duck{1.f}; double recSr = 0.0; std::atomic<bool> recReady{false};
 };
 
 } // namespace pb

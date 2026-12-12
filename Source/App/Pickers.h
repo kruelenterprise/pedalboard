@@ -26,7 +26,7 @@ public:
     }
     void paint(juce::Graphics& g) override {
         auto b = getLocalBounds().toFloat(); g.setColour(BrandLook::bg); g.fillRoundedRectangle(b, 14.f); g.setColour(BrandLook::brand); g.drawRoundedRectangle(b.reduced(1.f), 14.f, 2.f);
-        g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(22.f, juce::Font::bold).withKerningFactor(0.08f)); g.drawText(opt.title, 24, 14, getWidth() - 48, 32, juce::Justification::centredLeft);
+        g.setColour(BrandLook::brand); g.setFont(juce::FontOptions(17.f).withKerningFactor(0.14f)); g.drawText(opt.title, 24, 14, getWidth() - 48, 32, juce::Justification::centredLeft);
         g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(14.f)); g.drawFittedText(dir.getFullPathName(), 24, 52, getWidth() - 48, 22, juce::Justification::centredLeft, 1, 0.8f);
         g.setColour(BrandLook::edge); g.drawLine(24.f, 48.f, (float) getWidth() - 24.f, 48.f, 1.f);
         if (shown.isEmpty()) { g.setColour(BrandLook::dimTxt); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String::fromUTF8("Nada para mostrar aqui (filtro: ") + opt.patterns + ")", list.getBounds(), juce::Justification::centred); }

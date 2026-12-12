@@ -192,14 +192,14 @@ public:
         if (statusUntil > juce::Time::getMillisecondCounter()) {   // aviso discreto: etiqueta escura com borda (some sozinha)
             const float w = std::min(1200.f, 46.f + 11.f * (float) status.length()); const bool top = page == 0; const float cx = top ? 963.f : 963.f, y = top ? 296.f : 296.f, x = cx - w * 0.5f;
             g.setColour(juce::Colour(0xf0121416)); g.fillRoundedRectangle(x, y, w, 36.f, 8.f); g.setColour(pbui::orange.withAlpha(.85f)); g.drawRoundedRectangle(x + .5f, y + .5f, w - 1.f, 35.f, 8.f, 1.6f);
-            g.setColour(juce::Colour(0xfff3ece0)); g.setFont(juce::FontOptions(19.f, juce::Font::bold)); g.drawText(status, juce::Rectangle<float>(x, y, w, 36.f), juce::Justification::centred); }
+            g.setColour(juce::Colour(0xfff3ece0)); g.setFont(juce::FontOptions(16.f)); g.drawText(status, juce::Rectangle<float>(x, y, w, 36.f), juce::Justification::centred); }
     }
     // Botoes da barra superior redesenhados em vetor (a arte original os traz borrados): contorno nitido, laranja solido no ativo.
     void paintNav(juce::Graphics& g) {
         static const char* names[5] = { "PEDALBOARD", "EFFECTS LIBRARY", "PRESETS", "SETLISTS", "SETUP" };
+        for (int i = 0; i < 5; ++i) cover(g, pbui::kNav[i].expanded(8.f, 6.f));
         for (int i = 0; i < 5; ++i) {
             const auto r = pbui::kNav[i]; const bool act = (i == 0 && page == 0 && !presetsOpen()) || (i == 1 && page == 1) || (i == 2 && presetsOpen()), dis = i == 3;
-            cover(g, r.expanded(8.f, 6.f));
             g.setColour(act ? juce::Colour(0xff1c1308) : juce::Colour(0xff0f1112)); g.fillRoundedRectangle(r, 14.f);
             g.setColour(act ? pbui::orange : juce::Colour(0xff3c4044)); g.drawRoundedRectangle(r.reduced(1.2f), 12.f, act ? 2.6f : 1.5f);
             const auto col = act ? pbui::orange : (dis ? pbui::dim : pbui::text); g.setColour(col); const float cx = r.getX() + 40.f, cy = r.getCentreY(); const float t = 2.4f;
@@ -418,11 +418,11 @@ private:
         for (int i = 0; i < 14; ++i) {   // contagens reais no lugar das da arte (os nomes das categorias ja vem certos na arte bronze)
             const float y = pbui::kRowY[i]; const int cat = i - 1; const bool sel = cat == category;
             if (i == 0) {   // ALL EFFECTS: a arte traz o destaque sempre aceso; aqui e apagado e redesenhado conforme a selecao
-                cover(g, pbui::R(40, y - 22, 266, 44)); drawGridIcon(g, 70.f, y);
-                g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.04f)); g.drawText("ALL EFFECTS", 112, (int) y - 14, 150, 28, juce::Justification::centredLeft);
+                g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(33, y - 25, 278, 50), 10.f); drawGridIcon(g, 70.f, y);
+                g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f).withKerningFactor(0.06f)); g.drawText("ALL EFFECTS", 112, (int) y - 14, 150, 28, juce::Justification::centredLeft);
                 g.drawText("(" + juce::String(countIn(-1)) + ")", 244, (int) y - 14, 52, 28, juce::Justification::centredRight);
             } else {
-                cover(g, { 262, y - 13, 40, 26 }); g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(18.f));
+                cover(g, { 262, y - 13, 40, 26 }); g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f));
                 g.drawText("(" + juce::String(countIn(cat)) + ")", 246, (int) y - 14, 52, 28, juce::Justification::centredRight);
             }
             if (sel) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, y - 19, 268, 38), 9.f, 2.f); }   // contorno laranja solido, igual para todas as categorias
@@ -437,13 +437,13 @@ private:
         g.setColour(juce::Colour(0xff121416)); g.fillRoundedRectangle(r, 14.f);
         juce::Path rr; rr.addRoundedRectangle(r.reduced(2.f), 14.f); juce::Path dashed; const float dl[] = { 7.f, 6.f }; juce::PathStrokeType(2.f).createDashedStroke(dashed, rr, dl, 2);
         g.setColour(juce::Colours::white.withAlpha(ok ? 0.85f : 0.3f)); g.fillPath(dashed);
-        g.setColour(ok ? juce::Colour(0xffff6a4a) : pbui::dim); g.setFont(juce::FontOptions(22.f).withKerningFactor(0.06f)); g.drawText(juce::String::fromUTF8("\xe2\x88\x92 REMOVE SLOT"), r, juce::Justification::centred);
+        g.setColour(ok ? juce::Colour(0xffff6a4a) : pbui::dim); g.setFont(juce::FontOptions(17.f).withKerningFactor(0.08f)); g.drawText(juce::String::fromUTF8("\xe2\x88\x92 REMOVE SLOT"), r, juce::Justification::centred);
     }
     void drawAddPedalButton(juce::Graphics& g, pbui::R r) {
         g.setColour(juce::Colour(0xff121416)); g.fillRoundedRectangle(r, 14.f);
         juce::Path rr; rr.addRoundedRectangle(r.reduced(2.f), 14.f); juce::Path dashed; const float dl[] = { 7.f, 6.f }; juce::PathStrokeType(2.f).createDashedStroke(dashed, rr, dl, 2);
         g.setColour(juce::Colours::white.withAlpha(0.85f)); g.fillPath(dashed);
-        g.setColour(pbui::orange); g.setFont(juce::FontOptions(26.f).withKerningFactor(0.06f)); g.drawText("+ ADD PEDAL", r, juce::Justification::centred);
+        g.setColour(pbui::orange); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.08f)); g.drawText("+ ADD PEDAL", r, juce::Justification::centred);
     }
     // 7+ slots: esteira. Refaz o fundo da cadeia, o trilho, as molduras vazias, IN/OUT fixos, botoes e a mini-barra
     void paintBigChain(juce::Graphics& g, int n) {
@@ -522,7 +522,7 @@ private:
             const bool cur = i == currentSnap, has = snaps[(size_t) i].isNotEmpty();
             if (cur) { g.setColour(pbui::orange); g.fillRoundedRectangle(r.reduced(2.f), 11.f); }
             g.setColour(cur ? pbui::orange : (has ? pbui::orange : juce::Colour(0xff4a4d50))); g.drawRoundedRectangle(r.reduced(1.5f), 11.f, cur ? 3.f : (has ? 2.2f : 1.5f));
-            g.setColour(has ? (cur ? juce::Colour(0xff0b0c0d) : pbui::orange) : pbui::dim); g.setFont(juce::FontOptions(32.f, juce::Font::bold)); g.drawText(juce::String(i + 1), r, juce::Justification::centred);
+            g.setColour(has ? (cur ? juce::Colour(0xff0b0c0d) : pbui::orange) : pbui::dim); g.setFont(juce::FontOptions(26.f)); g.drawText(juce::String(i + 1), r, juce::Justification::centred);
         }
         // estado do audio, CPU e dispositivos
         cover(g, pbui::kInfoRect);
@@ -698,7 +698,7 @@ private:
             close.setButtonText("FECHAR"); close.onClick = std::move(closeCb); addAndMakeVisible(close);
         }
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
-            g.setColour(pbui::text); g.setFont(juce::FontOptions(24.f, juce::Font::bold)); g.drawText("?  AJUDA", 24, 14, 500, 36, juce::Justification::centredLeft); }
+            g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.1f)); g.drawText("?  AJUDA", 24, 14, 500, 36, juce::Justification::centredLeft); }
         void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(44); close.setBounds(top.removeFromRight(100)); r.removeFromTop(6); text.setBounds(r); }
     private:
         juce::TextEditor text; juce::TextButton close;
@@ -750,7 +750,7 @@ private:
     class NativeFrame : public juce::Component, private juce::Timer {
     public:
         NativeFrame(pb::Pedal& p, juce::String title, std::unique_ptr<juce::Component> c, double aspectRatio, std::function<void()> closeCb) : pedal(p), content(std::move(c)), aspect(aspectRatio) {
-            titleLabel.setText(title, juce::dontSendNotification); titleLabel.setFont(juce::FontOptions(22.f, juce::Font::bold)); titleLabel.setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(titleLabel);
+            titleLabel.setText(title, juce::dontSendNotification); titleLabel.setFont(juce::FontOptions(17.f)); titleLabel.setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(titleLabel);
             power.setClickingTogglesState(true); power.setToggleState(!p.bypass.load(), juce::dontSendNotification); power.setColour(juce::TextButton::buttonOnColourId, pbui::on.darker(0.3f)); power.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff4a2a2a));
             power.onClick = [this] { pedal.bypass.store(!power.getToggleState()); updatePower(); }; addAndMakeVisible(power); updatePower();
             close.setButtonText("FECHAR"); close.onClick = std::move(closeCb); addAndMakeVisible(close); addAndMakeVisible(*content); startTimerHz(10);
@@ -796,7 +796,7 @@ private:
             saveBtn.setButtonText("SALVAR PREFERENCIAS"); saveBtn.onClick = [this] { owner.flash(owner.savePrefs() ? "PREFERENCIAS SALVAS (ficam para a proxima vez)" : "NAO FOI POSSIVEL SALVAR AS PREFERENCIAS", 4000); }; addAndMakeVisible(saveBtn);
         }
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff101213)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
-            g.setColour(pbui::text); g.setFont(juce::FontOptions(24.f, juce::Font::bold)); g.drawText("SETUP  -  AUDIO E MIDI", 20, 14, 600, 36, juce::Justification::centredLeft); }
+            g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.1f)); g.drawText("SETUP  -  AUDIO E MIDI", 20, 14, 600, 36, juce::Justification::centredLeft); }
         void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); top.removeFromRight(10); saveBtn.setBounds(top.removeFromRight(210)); r.removeFromTop(8);
             auto row = r.removeFromTop(34); chan.setBounds(row.removeFromLeft(380)); row.removeFromLeft(20); gl.setBounds(row.removeFromLeft(140)); gain.setBounds(row.removeFromLeft(320)); r.removeFromTop(12); selector.setBounds(r); }
     private:
