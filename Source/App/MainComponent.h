@@ -346,9 +346,12 @@ private:
         const auto& im = page == 0 ? skinBoard : skinLib; auto px = [&](float x, float y) { return im.getPixelAt(juce::jlimit(0, im.getWidth() - 1, (int) x), juce::jlimit(0, im.getHeight() - 1, (int) y)); };
         g.setGradientFill(juce::ColourGradient(px(r.getX() - 4, r.getCentreY()), r.getX(), 0.f, px(r.getRight() + 4, r.getCentreY()), r.getRight(), 0.f, false)); g.fillRect(r); }
     static constexpr juce::uint32 kLeather = 0xff181614;   // fundo escuro do painel da cadeia na arte bronze
+    // lista da esquerda em ordem alfabetica: linha 1..13 -> categoria (enum). Nomes mostrados: AMPLIFIERS, CABINETS & IR, DELAY, DISTORTION, DYNAMICS, EQUALIZERS, FILTERS, MODULATION, PITCH, PREAMPS, REVERB, ROUTING, UTILITIES
+    static constexpr int kAlphaCat[13] = { 12, 4, 5, 1, 0, 2, 9, 7, 8, 3, 6, 10, 11 };
+    static const char* alphaName(int row) { static const char* n[13] = { "AMPLIFIERS", "CABINETS & IR", "DELAY", "DISTORTION", "DYNAMICS", "EQUALIZERS", "FILTERS", "MODULATION", "PITCH", "PREAMPS", "REVERB", "ROUTING", "UTILITIES" }; return n[row]; }
     int hitRowIndex(juce::Point<float> p) const {   // -1 = ALL, 0..11 = categoria, -2 = nenhuma
         if (p.x < 38 || p.x > 306) return -2;
-        for (int i = 0; i < 14; ++i) if (std::abs(p.y - pbui::kRowY[i]) < 17.f) return i - 1;
+        for (int i = 0; i < 14; ++i) if (std::abs(p.y - pbui::kRowY[i]) < 17.f) return i == 0 ? -1 : kAlphaCat[i - 1];
         return -2;
     }
     int countIn(int cat) const { int n = 0; for (auto& e : pb::effects()) if (cat < 0 || (int) e.category == cat) ++n; return n; }
@@ -416,13 +419,17 @@ private:
     // ---- paginas
     void paintLeftList(juce::Graphics& g) {
         for (int i = 0; i < 14; ++i) {   // contagens reais no lugar das da arte (os nomes das categorias ja vem certos na arte bronze)
-            const float y = pbui::kRowY[i]; const int cat = i - 1; const bool sel = cat == category;
+            const float y = pbui::kRowY[i]; const int cat = i == 0 ? -1 : kAlphaCat[i - 1]; const bool sel = cat == category;
             if (i == 0) {   // ALL EFFECTS: a arte traz o destaque sempre aceso; aqui e apagado e redesenhado conforme a selecao
                 g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(33, y - 25, 278, 50), 10.f); drawGridIcon(g, 70.f, y);
                 g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f).withKerningFactor(0.06f)); g.drawText("ALL EFFECTS", 112, (int) y - 14, 150, 28, juce::Justification::centredLeft);
                 g.drawText("(" + juce::String(countIn(-1)) + ")", 244, (int) y - 14, 52, 28, juce::Justification::centredRight);
             } else {
-                cover(g, { 262, y - 13, 40, 26 }); g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f));
+                // a arte traz as categorias fora de ordem: apaga a linha, copia o icone da arte (da linha original da categoria) e escreve o nome
+                g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(40, y - 17, 264, 34), 6.f);
+                { const float sy = pbui::kRowY[cat + 1]; g.drawImage(skinBoard, 46, (int) (y - 17.f), 62, 34, 46, (int) (sy - 17.f), 62, 34); }
+                g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f).withKerningFactor(0.04f)); g.drawText(alphaName(i - 1), 122, (int) y - 14, 150, 28, juce::Justification::centredLeft);
+                g.setFont(juce::FontOptions(16.f));
                 g.drawText("(" + juce::String(countIn(cat)) + ")", 246, (int) y - 14, 52, 28, juce::Justification::centredRight);
             }
             if (sel) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, y - 19, 268, 38), 9.f, 2.f); }   // contorno laranja solido, igual para todas as categorias
@@ -527,7 +534,7 @@ private:
         // estado do audio, CPU e dispositivos
         cover(g, pbui::kInfoRect);
         auto* dev = deviceManager.getCurrentAudioDevice(); const bool run = dev != nullptr;
-        g.setColour(run ? juce::Colour(0xff17d9b0) : juce::Colours::red); g.fillEllipse(1275, 814, 16, 16);
+        if (run) { g.setColour(juce::Colour(0x40ff2a1a)); g.fillEllipse(1272, 811, 22, 22); } g.setColour(run ? juce::Colour(0xffff3b30) : juce::Colour(0xff3a3d40)); g.fillEllipse(1275, 814, 16, 16);   // LED: vermelho aceso = audio rodando; apagado (cinza) = sem audio
         g.setColour(pbui::text); g.setFont(juce::FontOptions(17.f));
         g.drawText(run ? juce::String(board.getSampleRate() / 1000.0, board.getSampleRate() == std::floor(board.getSampleRate() / 1000.0) * 1000.0 ? 0 : 1) + " kHz  -  CPU " + juce::String(juce::roundToInt(deviceManager.getCpuUsage() * 100.0)) + "%" : juce::String("SEM AUDIO"), 1303, 809, 270, 22, juce::Justification::centredLeft);
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(13.f));
