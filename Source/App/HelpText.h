@@ -58,10 +58,7 @@ O SUSTAIN e um compressor mais um motor de sustain. Os tres botoes de modo sao L
 - Organic Drift, Shimmer e Chorus so atuam nos modos Piano e Sostenuto.
 - Piano e Sostenuto sao os unicos modos que usam laco (repetem o som); podem soar como pad e o volume pode oscilar logo apos a nota.
 
-6) ICONES DOS PEDAIS
-- Voce pode trocar a arte de cada efeito colocando um arquivo PNG (id do efeito + .png, por exemplo sustain.png e valoria.png) na pasta Application Support/PEDALBOARD/icons. Tamanho e posicao do pedal de pe: veja docs/ICONES.md no repositorio.
-
-7) ADICIONAR EFEITOS NOVOS
+6) ADICIONAR EFEITOS NOVOS
 - Na biblioteca, o cartao ADICIONAR EFEITO carrega um plugin VST3 ou AU, sem mexer no codigo.
 
 Nada aqui foi medido com guitarra real em todos os casos: ajuste de ouvido e me conte o que soar errado.

@@ -25,13 +25,13 @@ public:
     }
     juce::Font getPopupMenuFont() override { return juce::Font(juce::FontOptions(17.f)); }
     juce::Font getAlertWindowMessageFont() override { return juce::Font(juce::FontOptions(16.f)); }
-    juce::Font getAlertWindowTitleFont() override { return juce::Font(juce::FontOptions(22.f, juce::Font::bold)); }
+    juce::Font getAlertWindowTitleFont() override { return juce::Font(juce::FontOptions(18.f)); }
     void drawPopupMenuBackground(juce::Graphics& g, int w, int h) override {
         g.fillAll(juce::Colours::transparentBlack); g.setColour(bg); g.fillRoundedRectangle(0.f, 0.f, (float) w, (float) h, 10.f);
         g.setColour(brand.withAlpha(0.85f)); g.drawRoundedRectangle(1.f, 1.f, (float) w - 2.f, (float) h - 2.f, 10.f, 1.6f);
     }
     void drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& text) override {
-        g.setFont(juce::Font(juce::FontOptions(14.f, juce::Font::bold)).withExtraKerningFactor(0.08f)); g.setColour(brand); g.drawText(text.toUpperCase(), area.reduced(14, 0), juce::Justification::centredLeft);
+        g.setFont(juce::Font(juce::FontOptions(13.f)).withExtraKerningFactor(0.1f)); g.setColour(brand); g.drawText(text.toUpperCase(), area.reduced(14, 0), juce::Justification::centredLeft);
         g.setColour(brand.withAlpha(0.35f)); g.fillRect(area.getX() + 10, area.getBottom() - 2, area.getWidth() - 20, 1);
     }
     void drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive, bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text, const juce::String& shortcut, const juce::Drawable* icon, const juce::Colour* textColour) override {
@@ -47,7 +47,7 @@ public:
         g.setColour(on ? brand : (over ? bg2.brighter(0.12f) : bg2)); g.fillRoundedRectangle(r, 8.f);
         g.setColour(on ? brand : brand.withAlpha(over ? 0.95f : 0.6f)); g.drawRoundedRectangle(r, 8.f, 1.6f);
     }
-    juce::Font getTextButtonFont(juce::TextButton&, int h) override { return juce::Font(juce::FontOptions(juce::jmin(17.f, (float) h * 0.55f), juce::Font::bold)); }
+    juce::Font getTextButtonFont(juce::TextButton&, int h) override { return juce::Font(juce::FontOptions(juce::jmin(15.f, (float) h * 0.5f))); }
     void drawAlertBox(juce::Graphics& g, juce::AlertWindow& a, const juce::Rectangle<int>& textArea, juce::TextLayout& layout) override {
         const auto b = a.getLocalBounds().toFloat(); g.setColour(bg); g.fillRoundedRectangle(b, 12.f); g.setColour(brand); g.drawRoundedRectangle(b.reduced(1.f), 12.f, 2.f);
         { juce::Path top; top.addRoundedRectangle(1.f, 1.f, b.getWidth() - 2.f, 8.f, 11.f, 11.f, true, true, false, false); g.setColour(brand); g.fillPath(top); }   // faixa laranja no topo (sem icone de sistema)

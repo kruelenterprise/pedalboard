@@ -32,8 +32,7 @@ inline bool loadState(Board& b, const juce::XmlElement& x) {
         if (e->hasAttribute("blob")) p->loadBlob(e->getStringAttribute("blob").toStdString());
         novos[(size_t) slot] = std::move(p);
     }
-    b.clear();
-    for (int s = 0; s < Board::kSlots; ++s) if (novos[(size_t) s]) b.insert(s, std::move(novos[(size_t) s]));
+    b.replaceAll(novos);                                               // troca tudo de uma vez, com fade curto (sem estalo)
     return true;
 }
 
