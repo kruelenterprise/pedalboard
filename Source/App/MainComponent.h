@@ -40,6 +40,7 @@ inline const juce::Colour orange(0xffff9a1f), orangeDim(0xffb86a14), silver(0xff
 inline juce::Colour tint(pb::Category c) { return c == pb::Category::Dynamics ? juce::Colour(0xffe8902a) : (c == pb::Category::Distortion ? juce::Colour(0xffd0392b) : juce::Colour(0xff7a8088)); }
 }
 #include "Strip.h"
+#include "Presets.h"
 
 class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::MidiInputCallback, private juce::ChangeListener, public juce::TooltipClient {
 public:
@@ -186,7 +187,7 @@ public:
         g.drawImage(page == 0 ? skinBoard : skinLib, skinBounds);
         juce::Graphics::ScopedSaveState st(g); g.addTransform(skinTransform());
         paintNav(g); paintLeftList(g); if (strip) strip->paint(g);
-        for (int i : { 2, 3 }) { g.setColour(juce::Colours::black.withAlpha(0.55f)); g.fillRoundedRectangle(pbui::kNav[i], 14.f); }   // PRESETS e SETLISTS: ainda nao existem
+        for (int i : { 3 }) { g.setColour(juce::Colours::black.withAlpha(0.55f)); g.fillRoundedRectangle(pbui::kNav[i], 14.f); }   // SETLISTS: ainda nao existe (PRESETS ja existe)
         if (page == 0) paintBoardPage(g); else paintLibraryPage(g);
         if (statusUntil > juce::Time::getMillisecondCounter()) {   // aviso discreto: etiqueta escura com borda (some sozinha)
             const float w = std::min(1200.f, 46.f + 11.f * (float) status.length()); const bool top = page == 0; const float cx = top ? 963.f : 963.f, y = top ? 296.f : 296.f, x = cx - w * 0.5f;
@@ -197,7 +198,7 @@ public:
     void paintNav(juce::Graphics& g) {
         static const char* names[5] = { "PEDALBOARD", "EFFECTS LIBRARY", "PRESETS", "SETLISTS", "SETUP" };
         for (int i = 0; i < 5; ++i) {
-            const auto r = pbui::kNav[i]; const bool act = (i == 0 && page == 0) || (i == 1 && page == 1), dis = i == 2 || i == 3;
+            const auto r = pbui::kNav[i]; const bool act = (i == 0 && page == 0 && !presetsOpen()) || (i == 1 && page == 1) || (i == 2 && presetsOpen()), dis = i == 3;
             cover(g, r.expanded(8.f, 6.f));
             g.setColour(act ? juce::Colour(0xff1c1308) : juce::Colour(0xff0f1112)); g.fillRoundedRectangle(r, 14.f);
             g.setColour(act ? pbui::orange : juce::Colour(0xff3c4044)); g.drawRoundedRectangle(r.reduced(1.2f), 12.f, act ? 2.6f : 1.5f);
@@ -496,7 +497,7 @@ private:
         for (size_t k = 0; k < infos.size(); ++k) drawCard(g, cardRect((int) k), *infos[k], true, true);
         drawAddCard(g, cardRect((int) infos.size()));
         if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(20.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? "Nenhum efeito aqui ainda." : "Nenhum efeito.", pbui::kGrid.withTrimmedTop(260).withTrimmedLeft(150), juce::Justification::topLeft); }
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + " efeito(s). Clique num efeito para colocar na cadeia (" + juce::String(board.count()) + "/6).  Efeito novo: use o cartao ADICIONAR EFEITO (plugin VST3 / AU), sem mexer no codigo.", 358, 760, 1260, 26, juce::Justification::centredLeft);
+        g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + " efeito(s). Clique num efeito para colocar na cadeia (" + juce::String(board.count()) + "/" + juce::String(visibleSlots()) + ").  A cadeia cresce sozinha ate 12.  Efeito novo: use o cartao ADICIONAR EFEITO (plugin VST3 / AU), sem mexer no codigo.", 358, 760, 1260, 26, juce::Justification::centredLeft);
     }
 
     void drawAddCard(juce::Graphics& g, pbui::R r) {   // cartao tracejado: adiciona um efeito novo (plugin VST3/AU) a biblioteca
@@ -550,19 +551,20 @@ private:
     // ---- acoes
     void navClick(int i) {
         if (i == 0) { page = 0; pageChanged(); } else if (i == 1) { pendingSlot = -1; page = 1; pageChanged(); }
-        else if (i == 4) openSetup(); else flash("EM BREVE");
+        else if (i == 2) openPresets(); else if (i == 4) openSetup(); else flash("EM BREVE");
     }
     juce::uint32 lastAddTick = 0, highlightUntil = 0; int highlightSlot = -1;
     void pageChanged() { loadIcons(); closeEditor(); search.setVisible(page == 1); repaint(); }
     void setCategory(int c) { category = c; if (page == 0) { page = 1; pendingSlot = -1; } pageChanged(); }
     void addEffect(const pb::EffectInfo& e) {
         const auto now = juce::Time::getMillisecondCounter(); if (now - lastAddTick < 600) return;     // um clique = um efeito (ignora cliques repetidos)
-        int slot = -1; auto p = e.make();
+        int slot = -1; bool addedSlot = false; auto p = e.make();
         if (!p) { flash("NAO FOI POSSIVEL CARREGAR " + juce::String(e.name).toUpperCase(), 5000); return; }
-        if (pendingSlot >= 0 && !board.pedal(pendingSlot)) { if (board.insert(pendingSlot, std::move(p))) slot = pendingSlot; } else { const int f = firstFreeVisible(); if (f >= 0 && board.insert(f, std::move(p))) slot = f; }
-        if (slot < 0) { flash("CADEIA CHEIA. Use ADD PEDAL para aumentar a cadeia ou remova um efeito.", 4000); return; }
+        if (pendingSlot >= 0 && !board.pedal(pendingSlot)) { if (board.insert(pendingSlot, std::move(p))) slot = pendingSlot; } else { int f = firstFreeVisible(); bool grew = false; if (f < 0 && visibleSlots() < pb::Board::kSlots) { nSlotsUi = visibleSlots() + 1; f = firstFreeVisible(); grew = f >= 0; }   // cadeia cheia: abre um slot novo, como o ADD PEDAL
+            if (f >= 0 && board.insert(f, std::move(p))) { slot = f; if (grew) addedSlot = true; } }
+        if (slot < 0) { flash(juce::String::fromUTF8("A CADEIA J\xc3\x81 TEM O M\xc3\x81XIMO DE ") + juce::String(pb::Board::kSlots) + " PEDAIS. Remova um efeito para colocar outro.", 4500); return; }
         lastAddTick = now; pendingSlot = -1; highlightSlot = slot; highlightUntil = now + 1500;
-        page = 0; pageChanged(); flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1), 3000);   // volta para a cadeia: o pedal aparece no slot
+        page = 0; pageChanged(); flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1) + (addedSlot ? " (CADEIA AUMENTADA PARA " + juce::String(visibleSlots()) + " SLOTS)" : juce::String()), 3500);   // volta para a cadeia: o pedal aparece no slot
     }
     // ---- campo ADICIONAR EFEITO: carrega um plugin VST3/AU escolhido pelo usuario
     void pickFileOverlay(pbui::FilePicker::Options o, std::function<void(juce::File)> cb) {   // seletor de arquivos do app, sobre a interface
@@ -656,6 +658,21 @@ private:
         addAndMakeVisible(*editor); resized(); search.setVisible(false);
     }
     void closeEditor() { if (editor) { removeChildComponent(editor.get()); editor.reset(); } if (setup) { removeChildComponent(setup.get()); setup.reset(); } search.setVisible(page == 1); repaint(); }
+    // PRESETS: guarda e chama a cadeia inteira por nome (arquivos da pasta de dados do app)
+    std::unique_ptr<pbui::PresetStore> presets;
+    bool presetsOpen() const { return dynamic_cast<pbui::PresetsPanel*>(editor.get()) != nullptr; }
+    void openPresets() {
+        if (!presets) presets = std::make_unique<pbui::PresetStore>(dataFile("x").getParentDirectory().getChildFile("presets"));
+        if (presetsOpen()) { closeEditor(); repaint(); return; }                // segundo clique no botao fecha
+        page = 0; pageChanged(); pbui::PresetsPanel::Hooks h;
+        h.current = [this] { return pb::saveState(board); };
+        h.apply = [this](const juce::XmlElement& x) { currentSnap = -1; baseState.clear(); const bool ok = pb::loadState(board, x); repaint(); return ok; };   // desliga o snapshot aceso (senao ele regravaria o preset por cima)
+        h.flash = [this](const juce::String& t, int ms) { flash(t, ms); };
+        h.close = [this] { juce::MessageManager::callAsync([this] { closeEditor(); repaint(); }); };
+        h.dialogParent = [this]() -> juce::Component* { return this; };
+        editor = std::make_unique<pbui::PresetsPanel>(*presets, std::move(h)); editorBounds = { 400, 290, 824, 600 };
+        addAndMakeVisible(*editor); resized(); search.setVisible(false); editor->grabKeyboardFocus(); repaint();
+    }
     void openSetup() {   // audio, MIDI e canal da guitarra, no mesmo painel sobre a cadeia
         closeEditor(); setup = std::make_unique<SetupPanel>(*this); addAndMakeVisible(*setup); resized(); search.setVisible(false);
     }
