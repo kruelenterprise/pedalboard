@@ -242,8 +242,10 @@ public:
         if (!editor && !setup && helpRect().contains(p)) return juce::String::fromUTF8("AJUDA: como usar o PEDAL BOARD, passo a passo.");
         if (!editor && !setup && page == 0 && kInfoRect().contains(p)) return juce::String::fromUTF8("Estado do \xc3\xa1udio: taxa, uso de CPU, dispositivos de entrada/sa\xc3\xad" "da e lat\xc3\xaancia (mude em SETUP).");
         if (page == 0) {
-            for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p)) return board.pedal(i) ? (switchZone(i).contains(p) ? juce::String("Pedal de pe: liga/desliga o efeito (") + board.pedal(i)->name() + ")" : juce::String(board.pedal(i)->name()) + ": " + effectHelp(board.pedal(i)->name()) + "\nClique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : juce::String("Slot vazio: clique para escolher um efeito");
+            for (int i = 0; i < visibleSlots(); ++i) if (slotHit(i, p)) return board.pedal(i) ? (switchZone(i).contains(p) ? juce::String("Pedal de pe: liga/desliga o efeito (") + board.pedal(i)->name() + ")" : juce::String(board.pedal(i)->name()) + ": " + effectHelp(board.pedal(i)->name()) + "\nClique: abrir o painel | arraste: mudar de lugar | x: remover | botao direito: menu") : juce::String("Slot vazio: clique para escolher um efeito");
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) return snaps[(size_t) i].isEmpty() ? "Snapshot vazio: clique para gravar a cadeia atual aqui" : "Clique: chama este snapshot | Ctrl/botao direito: regrava com a cadeia atual";
+            if (visibleSlots() > 6 && miniRect().contains(p)) return juce::String::fromUTF8("Mini-barra da cadeia: clique ou arraste para ir at\xc3\xa9 um pedal. Aceso = ligado.");
+            if (visibleSlots() > 6 && stripView().contains(p)) return juce::String::fromUTF8("Role com a roda, o trackpad ou arrastando o fundo para ver os outros pedais.");
             if (addBtnRect().contains(p)) return juce::String::fromUTF8("ADD PEDAL: abre mais um slot na cadeia (ate 12)");
             if (visibleSlots() > 6 && removeBtnRect().contains(p)) return juce::String::fromUTF8("REMOVE SLOT: tira o ultimo slot (precisa estar vazio). Para apagar um efeito, use o x no canto dele ou o botao direito");
         }
@@ -258,22 +260,30 @@ public:
         const auto p = toSkin(e.getPosition());
         if (strip && strip->down(p, e)) return;
         if (page == 0) {
-            for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p) && board.pedal(i)) {
+            for (int i = 0; i < visibleSlots(); ++i) if (slotHit(i, p) && board.pedal(i)) {
                 if (e.mods.isPopupMenu()) { slotMenu(i); return; }                                   // botao direito / Ctrl+clique: menu (o aviso de menu so e confiavel no mouseDown)
                 dragSlot = i; dragStart = e.getPosition(); return; }
+            if (visibleSlots() > 6) {   // esteira: mini-barra (clique/arraste) e arrastar o fundo para rolar (mouse ou toque)
+                if (miniRect().contains(p)) { miniDrag = true; miniScroll(p); return; }
+                if (stripView().contains(p)) { panning = true; panMoved = false; panStart = p; panStartScroll = scrollX; }
+            }
         }
     }
     void mouseDrag(const juce::MouseEvent& e) override {
         lastMouse = e.getPosition();
         if (strip && strip->drag(e, toSkin(e.getPosition()))) { repaint(); return; }
+        if (miniDrag) { miniScroll(toSkin(e.getPosition())); return; }
+        if (panning) { const float dx = toSkin(e.getPosition()).x - panStart.x; if (std::abs(dx) > 6.f) panMoved = true; if (panMoved) { scrollX = panStartScroll - dx; clampScroll(); repaint(); } return; }
         if (dragSlot >= 0) { dragPos = e.getPosition(); if (!dragging && e.getPosition().getDistanceFrom(dragStart) > 8) dragging = true; if (dragging) repaint(); }
     }
     void mouseUp(const juce::MouseEvent& e) override {
         const auto p = toSkin(e.getPosition()); lastMouse = e.getPosition();
         if (editor || setup) return;
         if (strip && strip->up(p, e)) { repaint(); return; }
+        if (miniDrag) { miniDrag = false; return; }
+        if (panning) { const bool moved = panMoved; panning = false; panMoved = false; if (moved) { repaint(); return; } }
         if (dragSlot >= 0) { const int from = dragSlot; const bool wasDrag = dragging; dragSlot = -1; dragging = false; repaint();
-            if (wasDrag) { for (int i = 0; i < visibleSlots(); ++i) if (slotRect(i).contains(p) && i != from) { board.swapSlots(from, i); return; } return; }
+            if (wasDrag) { for (int i = 0; i < visibleSlots(); ++i) if (slotHit(i, p) && i != from) { board.swapSlots(from, i); return; } return; }
             if (closeCross(from).contains(p)) { removeSlot(from); return; }                           // x no canto do pedal: remover
             if (switchZone(from).contains(p)) toggleBypass(from); else openEditor(from);        // so o pedal de pe liga/desliga; o resto abre o painel
             return; }
@@ -281,7 +291,7 @@ public:
         for (int i = 0; i < 5; ++i) if (pbui::kNav[i].contains(p)) { navClick(i); return; }
         if (hitRowIndex(p) >= -1 && hitRowIndex(p) != -2) { setCategory(hitRowIndex(p)); return; }
         if (page == 0) {
-            for (int i = 0; i < visibleSlots(); ++i) { if (!slotRect(i).contains(p)) continue;
+            for (int i = 0; i < visibleSlots(); ++i) { if (!slotHit(i, p)) continue;
                 if (!board.pedal(i)) { pendingSlot = i; category = -1; page = 1; flash("ESCOLHA UM EFEITO PARA O SLOT " + juce::String(i + 1)); pageChanged(); } return; }
             for (int i = 0; i < 6; ++i) if (pbui::kSnapRect[i].contains(p)) { snapClick(i, e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown()); repaint(); return; }
             if (visibleSlots() > 6 && removeBtnRect().contains(p)) { addPedalSlot(true); return; }
@@ -293,6 +303,12 @@ public:
                 addEffect(*infos[k]); return; }
             if (cardRect((int) infos.size()).contains(p)) startAddExternal();
         }
+    }
+    // roda do mouse e trackpad (2 dedos) rolam a esteira de lado
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override {
+        if (page == 0 && !editor && !setup && visibleSlots() > 6 && pbui::R(330.f, 340.f, 1266.f, 395.f).contains(toSkin(e.getPosition()))) {
+            const float d = std::abs(w.deltaX) > std::abs(w.deltaY) ? -w.deltaX : -w.deltaY; scrollX += d * (w.isReversed ? -900.f : 900.f); clampScroll(); repaint(); return; }
+        juce::Component::mouseWheelMove(e, w);
     }
     void mouseDoubleClick(const juce::MouseEvent&) override {}
     // autoteste: coloca 2 efeitos, muda um parametro, salva o timbre; devolve a assinatura da cadeia
@@ -345,11 +361,27 @@ private:
     // ---- layout da cadeia: ate 6 slots = arte original; 7..12 = duas fileiras (refeitas aqui, em escala)
     int nSlotsUi = 6;                                   // slots visiveis (6..12); cresce com ADD PEDAL
     int visibleSlots() const { int n = std::clamp(nSlotsUi, 6, pb::Board::kSlots); for (int i = pb::Board::kSlots - 1; i >= n; --i) if (board.pedal(i)) { n = i + 1; break; } return n; }
-    float slotScale() const { return visibleSlots() > 6 ? 0.78f : 1.f; }
+    // ---- ESTEIRA (7+ pedais): uma fila so que rola de lado; IN e OUT ficam fixos nas pontas
+    static constexpr float kPitch = 181.2f;                       // distancia entre pedais na esteira
+    static pbui::R stripView() { return { 430.f, 376.f, 1070.f, 244.f }; }   // janela visivel da esteira
+    static pbui::R miniRect() { return { 430.f, 618.f, 1070.f, 26.f }; }     // mini-barra da cadeia inteira
+    float scrollX = 0.f, panStartScroll = 0.f; juce::Point<float> panStart; bool panning = false, panMoved = false, miniDrag = false;
+    float maxScroll() const { const int n = visibleSlots(); return n <= 6 ? 0.f : std::max(0.f, 438.f + (float) (n - 1) * kPitch + 148.f - 1494.f); }
+    void clampScroll() { scrollX = juce::jlimit(0.f, maxScroll(), scrollX); }
+    void scrollToSlot(int i) {
+        if (visibleSlots() <= 6) { scrollX = 0.f; return; }
+        const float x = 438.f + (float) i * kPitch, v0 = stripView().getX(), v1 = stripView().getRight();
+        if (x - scrollX < v0 + 8.f) scrollX = x - v0 - 8.f; else if (x + 148.f - scrollX > v1 - 8.f) scrollX = x + 148.f - v1 + 8.f;
+        clampScroll(); repaint();
+    }
+    bool slotHit(int i, juce::Point<float> p) const { return slotRect(i).contains(p) && (visibleSlots() <= 6 || stripView().contains(p)); }
+    void miniScroll(juce::Point<float> p) {   // clique/arraste na mini-barra: centra a janela ali
+        const int n = visibleSlots(); const auto m = miniRect(); const float cw = std::min(52.f, (m.getWidth() - 8.f) / (float) n), x0 = m.getCentreX() - cw * (float) n * 0.5f;
+        const float u = (p.x - x0) / cw; scrollX = 438.f + u * kPitch - stripView().getCentreX(); clampScroll(); repaint();
+    }
     pbui::R slotRect(int i) const {                    // area de clique do slot (a moldura da arte)
         const int n = visibleSlots(); if (n <= 6) return pbui::kSlotRect[i];
-        const int perRow = (n + 1) / 2, row = i / perRow, col = i % perRow; const float h = 148.f, w = h * 151.f / 203.f;
-        return { 427.f + (1085.f - w) * (float) col / (float) (perRow - 1), 352.f + (float) row * (h + 22.f), w, h };
+        return { 438.f + (float) i * kPitch - scrollX, 394.f, 148.f, 196.f };
     }
     // Retangulo do cartao do pedal dentro do slot, na proporcao da arte (150 x 232), centrado; k = escala em relacao a 150 x 232
     pbui::R cardBox(int i) const { const auto r = slotRect(i); const float h = r.getHeight() - 1.f, w = h * 150.f / 232.f; return { r.getCentreX() - w * 0.5f, r.getY() + 0.5f, w, h }; }
@@ -360,7 +392,7 @@ private:
     void addPedalSlot(bool remove) {
         if (remove) { const int n = visibleSlots(); if (n > 6 && !board.pedal(n - 1)) { nSlotsUi = n - 1; flash("SLOT REMOVIDO: " + juce::String(n - 1) + " SLOTS"); } else flash(n <= 6 ? "MINIMO DE 6 SLOTS" : "ESVAZIE O ULTIMO SLOT PARA REMOVER"); repaint(); return; }
         if (visibleSlots() >= pb::Board::kSlots) { flash("MAXIMO DE " + juce::String(pb::Board::kSlots) + " PEDAIS NA CADEIA", 3000); return; }
-        nSlotsUi = visibleSlots() + 1; flash("PEDAL ADICIONADO: " + juce::String(nSlotsUi) + " SLOTS. Clique no slot vazio para escolher o efeito.", 3500); repaint();
+        nSlotsUi = visibleSlots() + 1; scrollToSlot(nSlotsUi - 1); flash("PEDAL ADICIONADO: " + juce::String(nSlotsUi) + " SLOTS. Clique no slot vazio para escolher o efeito.", 3500); repaint();
     }
     // Geometria REAL de cada cartao (medida nos pixels da arte, em px do slot de 150 x 232): o pedal de pe e o LED nem sempre ficam em (75,204)/(75,179).
     static float cardSwitchY(const std::string& id) { if (id == "valve") return 187.4f; if (id == "bass") return 183.7f; if (id == "vocal") return 182.9f; if (id == "prism") return 184.9f; if (id == "aether") return 180.7f; if (id == "chronos") return 190.7f; return kSwitchY; }
@@ -413,28 +445,44 @@ private:
         g.setColour(juce::Colours::white.withAlpha(0.85f)); g.fillPath(dashed);
         g.setColour(pbui::orange); g.setFont(juce::FontOptions(26.f).withKerningFactor(0.06f)); g.drawText("+ ADD PEDAL", r, juce::Justification::centred);
     }
-    // 7..12 slots: refaz a area da cadeia (fundo, fios, IN/OUT, molduras vazias) em duas fileiras
+    // 7+ slots: esteira. Refaz o fundo da cadeia, o trilho, as molduras vazias, IN/OUT fixos, botoes e a mini-barra
     void paintBigChain(juce::Graphics& g, int n) {
         g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(334.f, 344.f, 1258.f, 388.f), 16.f);
-        const auto orange = pbui::orange; const int perRow = (n + 1) / 2;
-        auto wire = [&](juce::Point<float> a, juce::Point<float> b) { g.setColour(orange); g.drawLine(a.x, a.y, b.x, b.y, 3.f); g.fillEllipse(a.x - 5, a.y - 5, 10, 10); g.fillEllipse(b.x - 5, b.y - 5, 10, 10); };
-        for (int i = 0; i < n; ++i) {
-            const auto r = slotRect(i); const bool lastInRow = (i % perRow) == perRow - 1;
-            if (i + 1 < n && !lastInRow) wire({ r.getRight(), r.getCentreY() }, { slotRect(i + 1).getX(), r.getCentreY() });
-            if (!board.pedal(i)) {   // moldura vazia
-                g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(r, 14.f); g.setColour(pbui::silver.withAlpha(0.55f)); g.drawRoundedRectangle(r.reduced(1.5f), 14.f, 2.5f);
-                juce::Path rr; rr.addRoundedRectangle(r.reduced(14.f), 10.f); juce::Path dashed; const float dl[] = { 5.f, 5.f }; juce::PathStrokeType(1.4f).createDashedStroke(dashed, rr, dl, 2);
-                g.setColour(orange.withAlpha(0.8f)); g.fillPath(dashed); g.setFont(juce::FontOptions(40.f)); g.drawText("+", r, juce::Justification::centred); }
+        const auto orange = pbui::orange; const auto view = stripView(); const float cy = 394.f + 98.f;
+        {   juce::Graphics::ScopedSaveState ss(g); g.reduceClipRegion(view.toNearestInt());
+            g.setColour(orange); g.fillRect(view.getX(), cy - 1.5f, view.getWidth(), 3.f);
+            for (int i = 0; i < n; ++i) {
+                const auto r = slotRect(i); if (r.getRight() < view.getX() - 6.f || r.getX() > view.getRight() + 6.f) continue;
+                g.setColour(orange); g.fillEllipse(r.getX() - 5.f, cy - 5.f, 10.f, 10.f); g.fillEllipse(r.getRight() - 5.f, cy - 5.f, 10.f, 10.f);
+                if (!board.pedal(i)) {   // moldura vazia
+                    g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(r, 14.f); g.setColour(pbui::silver.withAlpha(0.55f)); g.drawRoundedRectangle(r.reduced(1.5f), 14.f, 2.5f);
+                    juce::Path rr; rr.addRoundedRectangle(r.reduced(14.f), 10.f); juce::Path dashed; const float dl[] = { 5.f, 5.f }; juce::PathStrokeType(1.4f).createDashedStroke(dashed, rr, dl, 2);
+                    g.setColour(orange.withAlpha(0.8f)); g.fillPath(dashed); g.setFont(juce::FontOptions(40.f)); g.drawText("+", r, juce::Justification::centred); }
+            }
         }
-        // ligacao da 1a fileira para a 2a: fio sai do fim da fileira 1, desce e entra no inicio da fileira 2
-        const auto e1 = slotRect(perRow - 1), s2 = slotRect(perRow); const float yb = (e1.getBottom() + s2.getY()) * 0.5f;
-        g.setColour(orange); juce::Path pth; pth.startNewSubPath(e1.getRight(), e1.getCentreY()); pth.lineTo(e1.getRight() + 22.f, e1.getCentreY()); pth.lineTo(e1.getRight() + 22.f, yb); pth.lineTo(s2.getX() - 22.f, yb); pth.lineTo(s2.getX() - 22.f, s2.getCentreY()); pth.lineTo(s2.getX(), s2.getCentreY());
-        g.strokePath(pth, juce::PathStrokeType(3.f));
-        // IN e OUT
-        const auto f = slotRect(0), l = slotRect(n - 1); const juce::Point<float> inP(f.getX() - 52.f, f.getCentreY()), outP(l.getRight() + 52.f, l.getCentreY());
-        g.setColour(orange); g.drawEllipse(inP.x - 14, inP.y - 14, 28, 28, 3.f); g.drawEllipse(outP.x - 14, outP.y - 14, 28, 28, 3.f); wire({ inP.x + 14, inP.y }, { f.getX(), f.getCentreY() }); wire({ l.getRight(), l.getCentreY() }, { outP.x - 14, outP.y });
+        const juce::Point<float> inP(385.f, cy), outP(1545.f, cy);
+        g.setColour(orange); g.drawEllipse(inP.x - 14, inP.y - 14, 28, 28, 3.f); g.drawEllipse(outP.x - 14, outP.y - 14, 28, 28, 3.f);
+        g.drawLine(inP.x + 14.f, cy, view.getX(), cy, 3.f); g.drawLine(view.getRight(), cy, outP.x - 14.f, cy, 3.f);
         g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f)); g.drawText("IN", (int) inP.x - 24, (int) inP.y + 18, 48, 22, juce::Justification::centred); g.drawText("OUT", (int) outP.x - 24, (int) outP.y + 18, 48, 22, juce::Justification::centred);
-        drawAddPedalButton(g, addBtnRect()); drawRemoveSlotButton(g, removeBtnRect());
+        drawAddPedalButton(g, addBtnRect()); drawRemoveSlotButton(g, removeBtnRect()); paintMini(g, n);
+    }
+    // sombra nas bordas da esteira: avisa que tem mais pedais para o lado (so aparece se der para rolar)
+    void paintStripFades(juce::Graphics& g) {
+        const auto v = stripView(); const auto c = juce::Colour(kLeather);
+        if (scrollX > 1.f) { g.setGradientFill(juce::ColourGradient(c, v.getX(), 0.f, c.withAlpha(0.f), v.getX() + 46.f, 0.f, false)); g.fillRect(v.getX(), v.getY(), 46.f, v.getHeight()); }
+        if (scrollX < maxScroll() - 1.f) { g.setGradientFill(juce::ColourGradient(c, v.getRight(), 0.f, c.withAlpha(0.f), v.getRight() - 46.f, 0.f, false)); g.fillRect(v.getRight() - 46.f, v.getY(), 46.f, v.getHeight()); }
+    }
+    // mini-barra: a cadeia inteira em miniatura (aceso = pedal ligado) e a janela que voce esta vendo
+    void paintMini(juce::Graphics& g, int n) {
+        const auto m = miniRect(); const float cw = std::min(52.f, (m.getWidth() - 8.f) / (float) n), x0 = m.getCentreX() - cw * (float) n * 0.5f;
+        g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(m, 8.f); g.setColour(pbui::silver.withAlpha(0.35f)); g.drawRoundedRectangle(m.reduced(0.5f), 8.f, 1.2f);
+        for (int i = 0; i < n; ++i) {
+            const pbui::R c { x0 + (float) i * cw + 2.f, m.getY() + 4.f, cw - 4.f, m.getHeight() - 8.f }; auto* pd = board.pedal(i);
+            g.setColour(pd ? (pd->bypass.load() ? pbui::silver.withAlpha(0.35f) : pbui::orange.withAlpha(0.85f)) : juce::Colour(0xff25282b)); g.fillRoundedRectangle(c, 4.f);
+            g.setColour(pd ? juce::Colour(0xff0b0c0d) : pbui::dim); g.setFont(juce::FontOptions(12.f, juce::Font::bold)); g.drawText(juce::String(i + 1), c, juce::Justification::centred);
+        }
+        const auto v = stripView(); const float u0 = juce::jlimit(0.f, (float) n, (v.getX() - 438.f + scrollX) / kPitch), u1 = juce::jlimit(0.f, (float) n, (v.getRight() - 438.f + scrollX) / kPitch);
+        g.setColour(pbui::orange); g.drawRoundedRectangle(x0 + u0 * cw, m.getY() + 1.5f, std::max(6.f, (u1 - u0) * cw), m.getHeight() - 3.f, 5.f, 2.f);
     }
     // Latencia: buffer de entrada + saida da interface (o que o driver informa) + atraso dos pedais (oversampling etc.), em ms
     double latencyMs(juce::AudioIODevice* dev) const {
@@ -450,21 +498,23 @@ private:
     }
     void paintBoardPage(juce::Graphics& g) {
         coverH(g, { 1320, 293, 250, 32 }); g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.08f));
-        g.drawText(juce::String(board.count()) + " EFFECTS  -  " + juce::String(visibleSlots()) + " SLOTS", 1190, 293, 366, 32, juce::Justification::centredRight);
-        const int nVis = visibleSlots();
+        g.drawText(juce::String(board.count()) + (board.count() == 1 ? " PEDAL" : " PEDAIS") + "  -  " + juce::String(visibleSlots()) + " SLOTS", 1190, 293, 366, 32, juce::Justification::centredRight);
+        const int nVis = visibleSlots(); clampScroll();
         if (nVis > 6) paintBigChain(g, nVis);
+        { juce::Graphics::ScopedSaveState ssStrip(g); if (nVis > 6) g.reduceClipRegion(stripView().toNearestInt());
         for (int i = 0; i < nVis; ++i) {
             const auto r = slotRect(i);
-            if (dragging && dragSlot >= 0 && slotRect(i).contains(toSkin(dragPos)) && i != dragSlot) { g.setColour(pbui::orange.withAlpha(0.25f)); g.fillRoundedRectangle(r.expanded(4), 12.f); }
+            if (dragging && dragSlot >= 0 && slotHit(i, toSkin(dragPos)) && i != dragSlot) { g.setColour(pbui::orange.withAlpha(0.25f)); g.fillRoundedRectangle(r.expanded(4), 12.f); }
             if (auto* p = board.pedal(i)) { if (dragging && dragSlot == i) continue;
                 if (const auto* e = pb::findEffect(p->id())) drawCard(g, cardBox(i), *e, !p->bypass.load());
                 const auto cx = closeCross(i); g.setColour(juce::Colour(0xdd0b0c0d)); g.fillEllipse(cx); g.setColour(pbui::silver); g.drawEllipse(cx, 1.6f);
                 g.setFont(juce::FontOptions(18.f * cardK(i) / 0.87f, juce::Font::bold)); g.drawText("x", cx.translated(0.f, -1.f), juce::Justification::centred);
                 if (i == highlightSlot && highlightUntil > juce::Time::getMillisecondCounter()) { g.setColour(pbui::orange.withAlpha(0.9f)); g.drawRoundedRectangle(r.expanded(5.f), 12.f, 3.5f); } }
         }
+        }   // fim do clip da esteira
+        if (nVis > 6) paintStripFades(g);
         // medidores de entrada/saida sob IN e OUT (cobre as barras vermelha/verde da arte)
-        if (nVis > 6) { const auto f = slotRect(0), l = slotRect(nVis - 1); meterBar(g, { f.getX() - 78.f, f.getCentreY() + 40.f, 52.f, 7.f }, board.inPeak.load()); meterBar(g, { l.getRight() + 26.f, l.getCentreY() + 40.f, 52.f, 7.f }, board.outPeak.load()); }
-        else { cover(g, { 356, 533, 58, 16 }); cover(g, { 1517, 533, 58, 16 }); meterBar(g, { 360, 536, 50, 7 }, board.inPeak.load()); meterBar(g, { 1521, 536, 50, 7 }, board.outPeak.load()); }
+        { cover(g, { 356, 533, 58, 16 }); cover(g, { 1517, 533, 58, 16 }); meterBar(g, { 360, 536, 50, 7 }, board.inPeak.load()); meterBar(g, { 1521, 536, 50, 7 }, board.outPeak.load()); }
         // snapshots: vazio = apagado; gravado = laranja aceso; o que esta em uso = laranja cheio
         cover(g, pbui::kHintRect); g.setColour(pbui::dim); g.setFont(juce::FontOptions(14.f)); g.drawText(juce::String::fromUTF8("vazio: clique GRAVA  -  apagado: clique LIGA (chama)  -  aceso: salva sozinho o que voc\xc3\xaa mexer; clique DESLIGA  -  Ctrl/bot\xc3\xa3o direito: regravar"), 646, 762, 890, 26, juce::Justification::centredLeft);
         for (int i = 0; i < 6; ++i) {
@@ -564,7 +614,7 @@ private:
             if (f >= 0 && board.insert(f, std::move(p))) { slot = f; if (grew) addedSlot = true; } }
         if (slot < 0) { flash(juce::String::fromUTF8("A CADEIA J\xc3\x81 TEM O M\xc3\x81XIMO DE ") + juce::String(pb::Board::kSlots) + " PEDAIS. Remova um efeito para colocar outro.", 4500); return; }
         lastAddTick = now; pendingSlot = -1; highlightSlot = slot; highlightUntil = now + 1500;
-        page = 0; pageChanged(); flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1) + (addedSlot ? " (CADEIA AUMENTADA PARA " + juce::String(visibleSlots()) + " SLOTS)" : juce::String()), 3500);   // volta para a cadeia: o pedal aparece no slot
+        page = 0; pageChanged(); scrollToSlot(slot); flash(juce::String(e.name) + " ADICIONADO AO SLOT " + juce::String(slot + 1) + (addedSlot ? " (CADEIA AUMENTADA PARA " + juce::String(visibleSlots()) + " SLOTS)" : juce::String()), 3500);   // volta para a cadeia: o pedal aparece no slot
     }
     // ---- campo ADICIONAR EFEITO: carrega um plugin VST3/AU escolhido pelo usuario
     void pickFileOverlay(pbui::FilePicker::Options o, std::function<void(juce::File)> cb) {   // seletor de arquivos do app, sobre a interface
@@ -686,6 +736,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { savePrefs(); }
     int prefsTick = 0;
     void timerCallback() override { if (++snapTick >= 15) { snapTick = 0; autoUpdateSnap(); } checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } if (strip) strip->tick(); if (++warnTick == 75) warnBuiltinMic();
+        if (dragging && dragSlot >= 0 && page == 0 && visibleSlots() > 6) { const auto q = toSkin(dragPos); const auto v = stripView(); const float old = scrollX; if (q.x < v.getX() + 60.f) scrollX -= 16.f; else if (q.x > v.getRight() - 60.f) scrollX += 16.f; clampScroll(); if (scrollX != old) repaint(); }
         repaint(map({ 0, 104, 1624, 165 })); if (page == 0) repaint(map({ 330, 525, 1260, 30 })), repaint(map({ 1256, 802, 330, 100 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
     void warnBuiltinMic() {   // a causa mais comum de "so microfonia": entrada = microfone do computador, saida = caixa
         if (!deviceManager.getCurrentAudioDevice()) return; const auto n = deviceManager.getAudioDeviceSetup().inputDeviceName;
