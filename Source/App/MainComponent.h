@@ -43,6 +43,19 @@ inline juce::Colour tint(pb::Category c) { return c == pb::Category::Dynamics ? 
 #include "Strip.h"
 #include "Presets.h"
 
+// Balao de ajuda: os plugins embutidos escrevem em ingles; aqui o texto vira o idioma escolhido (PT/ES).
+class PbTooltipWindow : public juce::TooltipWindow {
+public:
+    PbTooltipWindow(juce::Component* owner, int delayMs) : juce::TooltipWindow(owner, delayMs), host(owner) {}
+protected:
+    juce::String getTipFor(juce::Component& c) override {
+        const auto t = juce::TooltipWindow::getTipFor(c);
+        return &c == host ? t : i18n::trPlugin(t);   // o proprio app ja traduz com TR(); so os plugins passam por aqui
+    }
+private:
+    juce::Component* host;
+};
+
 class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::MidiInputCallback, private juce::ChangeListener, public juce::TooltipClient {
 public:
     MainComponent() {
@@ -56,7 +69,7 @@ public:
         search.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
         search.setColour(juce::TextEditor::textColourId, pbui::text); search.setColour(juce::TextEditor::highlightColourId, pbui::accent.withAlpha(0.4f)); search.setIndents(0, 6);
         search.onTextChange = [this] { repaint(); }; addChildComponent(search);
-        tooltip = std::make_unique<juce::TooltipWindow>(this, 600); tooltip->setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff15171a)); tooltip->setColour(juce::TooltipWindow::textColourId, juce::Colour(0xfff3ece0)); tooltip->setColour(juce::TooltipWindow::outlineColourId, juce::Colour(0xffc98a3c));
+        tooltip = std::make_unique<PbTooltipWindow>(this, 600); tooltip->setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff15171a)); tooltip->setColour(juce::TooltipWindow::textColourId, juce::Colour(0xfff3ece0)); tooltip->setColour(juce::TooltipWindow::outlineColourId, juce::Colour(0xffc98a3c));
         loadIcons(); external.loadAll();                                                    // efeitos adicionados antes (VST3/AU) voltam para a biblioteca
         loadAppState(dataFile("pedalboard-state.xml"));
         auto saved = juce::parseXML(dataFile("pedalboard-audio.xml")); setAudioChannels(2, 2, saved.get());

@@ -4,8 +4,10 @@
 // (se nao houver traducao, devolve o proprio texto: nunca quebra).
 #include <juce_core/juce_core.h>
 #include <unordered_map>
+#include <cstring>
 #include <string>
 #include "I18nTable.h"
+#include "PluginTrTable.h"
 
 namespace i18n {
 enum Lang { EN = 0, PT = 1, ES = 2 };
@@ -25,6 +27,26 @@ inline juce::String tr(const char* pt) {
     auto it = map.find(pt);
     if (it == map.end()) return juce::String::fromUTF8(pt);
     return juce::String::fromUTF8(l == ES ? it->second->es : it->second->en);
+}
+// Texto vindo dos plugins embutidos (fonte em ingles): devolve a versao no idioma escolhido.
+// Frase inteira primeiro; senao troca os trechos conhecidos (ex.: "NOME: ajuda" montado em codigo).
+inline juce::String trPlugin(const juce::String& s) {
+    const int l = current();
+    if (l == EN || s.isEmpty()) return s;
+    static const std::unordered_map<std::string, const PluginTrRow*> map = [] {
+        std::unordered_map<std::string, const PluginTrRow*> m;
+        for (const auto& r : kPluginTrRows) m.emplace(r.en, &r);
+        return m;
+    }();
+    auto it = map.find(s.toStdString());
+    if (it != map.end()) return juce::String::fromUTF8(l == ES ? it->second->es : it->second->pt);
+    juce::String out = s;
+    for (const auto& r : kPluginTrRows) {
+        if (std::strlen(r.en) < 8) continue;
+        const auto en = juce::String::fromUTF8(r.en);
+        if (out.contains(en)) out = out.replace(en, juce::String::fromUTF8(l == ES ? r.es : r.pt));
+    }
+    return out;
 }
 inline std::string trs(const char* pt) { return tr(pt).toStdString(); }
 } // namespace i18n
