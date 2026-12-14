@@ -80,7 +80,7 @@ $NCPU = [Environment]::ProcessorCount
 function LeChave {
   if ($env:ED_STORE_PUBLISH_TOKEN) { return @{ T = $env:ED_STORE_PUBLISH_TOKEN.Trim(); De = "env" } }
   if (Test-Path $TOKFILE) {
-    try { $s = Get-Content $TOKFILE -Raw | ConvertTo-SecureString
+    try { $s = (Get-Content $TOKFILE -Raw).Trim() | ConvertTo-SecureString
           $t = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
           if ($t) { return @{ T = $t.Trim(); De = "arquivo" } } } catch { }
   }
@@ -90,7 +90,7 @@ function LeChave {
 }
 function GuardaChave($t) {
   New-Item -ItemType Directory -Force -Path (Split-Path $TOKFILE) | Out-Null
-  ConvertTo-SecureString $t -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $TOKFILE
+  [IO.File]::WriteAllText($TOKFILE, (ConvertTo-SecureString $t -AsPlainText -Force | ConvertFrom-SecureString))
 }
 $k = LeChave
 if (-not $k.T) { Erro "chave vazia." }
