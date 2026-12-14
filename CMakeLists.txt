@@ -52,6 +52,11 @@ foreach(t board guard learntone valoria gate latency recleak chronos_pedal i18n)
 endforeach()
 endif()
 
+# Loja dentro do app (resumo assinado, catalogo, badges): nao depende dos efeitos embutidos
+add_executable(test_store Tests/test_store.cpp)
+target_link_libraries(test_store PRIVATE pedalboard_core)
+add_test(NAME store COMMAND test_store)
+
 # Plugin de teste + teste da hospedagem (desligado por padrao; liga com -DPEDALBOARD_HOST_TEST=ON)
 option(PEDALBOARD_HOST_TEST "Compila o plugin de teste e o teste de hospedagem VST3" OFF)
 if(PEDALBOARD_HOST_TEST)
@@ -97,5 +102,11 @@ if(PEDALBOARD_BUILD_APP)
     MICROPHONE_PERMISSION_TEXT "O PEDAL BOARD precisa da entrada de audio da sua interface para processar a guitarra.")
   target_sources(PedalBoard PRIVATE Source/App/Main.cpp)
   target_compile_definitions(PedalBoard PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1)
+  # Edicao da LOJA: efeitos travados ate a compra, conta ED AUDIO e badges (Source/Store). Build local do dono: OFF (tudo liberado).
+  option(PEDALBOARD_STORE "Edicao da loja: efeitos embutidos travados ate a compra" OFF)
+  set(PEDALBOARD_STORE_PUBKEY_HEX "" CACHE STRING "Chave publica Ed25519 da loja (hex); vazia = busca na 1a conexao")
+  if(PEDALBOARD_STORE)
+    target_compile_definitions(PedalBoard PRIVATE PB_STORE=1 PB_STORE_PUBKEY_HEX="${PEDALBOARD_STORE_PUBKEY_HEX}")
+  endif()
   target_link_libraries(PedalBoard PRIVATE pedalboard_host pedalboard_skin juce::juce_audio_utils juce::juce_gui_basics juce::juce_recommended_config_flags)
 endif()

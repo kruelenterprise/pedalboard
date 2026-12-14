@@ -1,0 +1,129 @@
+#pragma once
+// PEDAL BOARD <-> loja ED AUDIO: rede e estado salvo. Toda chamada HTTPS roda num thread proprio (nunca no de audio nem
+// travando a interface); as respostas voltam no thread de mensagens pelo callback onChange.
+// Fluxo do cliente (o mais simples): clicar num efeito travado -> "Comprar" -> (se preciso) entrar com a conta no navegador
+// -> pagar no navegador -> o app libera sozinho. Compras sao da CONTA: valem em todas as versoes do app.
+#include "StoreCore.h"
+#include "EdLicense/JuceAdapter.h"
+#include <juce_events/juce_events.h>
+#include <functional>
+#include <mutex>
+
+#ifndef PB_STORE_URL
+#define PB_STORE_URL "https://edaudio.kruelenterprise.com"
+#endif
+#ifndef PB_STORE_PUBKEY_HEX
+#define PB_STORE_PUBKEY_HEX ""   // chave publica da loja (Ed25519, hex) gravada na compilacao; vazia = busca na 1a conexao e fixa
+#endif
+
+namespace pbstore {
+
+class Client : private juce::Thread {
+public:
+    enum class Phase { Idle, Linking, WaitingPayment };
+    struct View {   // copia do estado para a interface desenhar
+        bool signedIn = false; juce::String email; Catalog catalog; std::set<std::string> own; Phase phase = Phase::Idle;
+        juce::String linkCode, message, waitingSlug; bool updateAvailable = false; juce::String latestVersion, appPageUrl;
+    };
+    std::function<void()> onChange;   // chamado no thread de mensagens
+
+    explicit Client(juce::String appVersion) : juce::Thread("pbstore"), version(std::move(appVersion)) {
+        file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("EDAUDIO").getChildFile("pedal-board.store.json");
+        device = edlic::deviceCode(edlic::machineIdRaw(), "pedal-board");
+        load(); queue([this] { refreshNow(); });
+    }
+    ~Client() override { stopThread(4000); }
+
+    View view() const { std::lock_guard<std::mutex> l(m); return v; }
+    // Liberado? Efeito sem produto na loja (ex.: plugin externo do usuario) nunca e travado.
+    bool unlocked(const std::string& effectId) const { const auto slug = storeSlug(effectId); if (slug.empty()) return true; std::lock_guard<std::mutex> l(m); return v.own.count(slug) > 0; }
+    const Item* item(const std::string& slug, Item& out) const { std::lock_guard<std::mutex> l(m); for (auto& i : v.catalog.items) if (i.slug == slug) { out = i; return &out; } return nullptr; }
+
+    void refresh() { queue([this] { refreshNow(); }); }
+    // Entrar: pede um codigo, abre o navegador na pagina de confirmacao e espera o cliente confirmar (ate 10 min).
+    void signIn(std::function<void()> then = {}) { queue([this, then] { signInNow(then); }); }
+    // Comprar: abre a pagina do efeito no navegador (ja logado) e pergunta a loja a cada 3 s ate o efeito aparecer como comprado.
+    void buy(const std::string& slug) {
+        if (!view().signedIn) { signIn([this, slug] { buy(slug); }); return; }
+        Item it; if (item(slug, it)) juce::URL(juce::String(it.pageUrl)).launchInDefaultBrowser();
+        set([&](View& x) { x.phase = Phase::WaitingPayment; x.waitingSlug = slug; x.message = "Finish the payment in your browser. PEDAL BOARD unlocks the effect by itself."; });
+        queue([this, slug] { waitPurchase(slug); });
+    }
+    void cancelWaiting() { cancel = true; set([](View& x) { x.phase = Phase::Idle; x.message.clear(); x.linkCode.clear(); }); }
+    void signOut() { const auto t = token; queue([this, t] { http("POST", "/api/app/logout", "{}", t); }); token.clear(); set([](View& x) { x.signedIn = false; x.email.clear(); x.own.clear(); x.message = "Signed out on this computer."; }); save(); }
+
+private:
+    mutable std::mutex m; View v; juce::File file; juce::String version, token, grant, pubHex { PB_STORE_PUBKEY_HEX }, cachedCatalog; std::string device;
+    std::atomic<bool> cancel { false }; juce::CriticalSection jobLock; std::vector<std::function<void()>> jobs;
+
+    template <class F> void set(F f) { { std::lock_guard<std::mutex> l(m); f(v); } juce::MessageManager::callAsync([this] { if (onChange) onChange(); }); }
+    static long long now() { return (long long) (juce::Time::currentTimeMillis() / 1000); }
+
+    void load() {
+        const auto j = juce::JSON::parse(file.existsAsFile() ? file.loadFileAsString() : juce::String());
+        token = j["token"].toString(); grant = j["grant"].toString(); cachedCatalog = j["catalog"].toString(); if (pubHex.isEmpty()) pubHex = j["pub"].toString();
+        apply(parseCatalog(cachedCatalog), false);
+    }
+    void save() {
+        auto* o = new juce::DynamicObject(); o->setProperty("token", token); o->setProperty("grant", grant); o->setProperty("catalog", cachedCatalog); o->setProperty("pub", pubHex);
+        file.getParentDirectory().createDirectory(); file.replaceWithText(juce::JSON::toString(juce::var(o)));
+    }
+    // Aplica o catalogo e o resumo assinado (o resumo vale offline ate expirar; sem ele, nada liberado).
+    void apply(const Catalog& c, bool fresh) {
+        if (fresh && c.ok && c.grant.isNotEmpty()) grant = c.grant;
+        const auto g = pubHex.isNotEmpty() && grant.isNotEmpty() ? verifyGrant(pubHex.toStdString(), grant.toStdString(), device, now()) : Grant{};
+        set([&](View& x) {
+            if (c.ok) x.catalog = c; x.own = g.ok ? g.own : std::set<std::string>{}; x.signedIn = token.isNotEmpty();
+            if (c.ok && c.email.isNotEmpty()) x.email = c.email;
+            if (c.ok && c.latestVersion.isNotEmpty()) { x.latestVersion = c.latestVersion; x.appPageUrl = c.appPageUrl; x.updateAvailable = cmpVersion(c.latestVersion, version) > 0; } });
+    }
+    void refreshNow() {
+        if (pubHex.isEmpty()) { const auto r = http("GET", "/api/license/public-key", {}, {}); const auto k = juce::String(edlic::publicKeyHexFromPem(juce::JSON::parse(r.body)["publicKeyPem"].toString().toStdString())); if (k.length() == 64) pubHex = k; }
+        const auto r = http("GET", "/api/app/catalog", {}, token);
+        if (r.status == 0) { set([](View& x) { x.message = "Offline: using what was already unlocked on this computer."; }); return; }   // sem internet: fica o que estava
+        const auto c = parseCatalog(r.body);
+        if (c.signedOut) { token.clear(); grant.clear(); save(); set([](View& x) { x.signedIn = false; x.email.clear(); x.own.clear(); }); return; }
+        if (c.ok) { cachedCatalog = r.body; apply(c, true); save(); }
+    }
+    void signInNow(std::function<void()> then) {
+        cancel = false;
+        auto* o = new juce::DynamicObject(); o->setProperty("device", juce::String(device)); o->setProperty("label", juce::SystemStats::getComputerName());
+        const auto r = http("POST", "/api/app/link/start", juce::JSON::toString(juce::var(o)), {}); const auto j = juce::JSON::parse(r.body);
+        if (!(bool) j["ok"]) { set([](View& x) { x.message = "Could not reach the ED AUDIO store. Check the internet and try again."; x.phase = Phase::Idle; }); return; }
+        const auto code = j["code"].toString(), poll = j["poll"].toString(); const juce::URL url(j["url"].toString());
+        set([&](View& x) { x.phase = Phase::Linking; x.linkCode = code; x.message = "Confirm in your browser (sign in or create a free account)."; });
+        juce::MessageManager::callAsync([url] { url.launchInDefaultBrowser(); });
+        for (int i = 0; i < 300 && !cancel && !threadShouldExit(); ++i) {   // 10 min, a cada 2 s
+            wait(2000); auto* b = new juce::DynamicObject(); b->setProperty("poll", poll);
+            const auto p = juce::JSON::parse(http("POST", "/api/app/link/poll", juce::JSON::toString(juce::var(b)), {}).body);
+            if ((bool) p["ok"] && !(bool) p["pending"]) { token = p["token"].toString(); save(); set([&](View& x) { x.phase = Phase::Idle; x.linkCode.clear(); x.signedIn = true; x.email = p["email"].toString(); x.message = "Connected: " + x.email; });
+                refreshNow(); if (then) juce::MessageManager::callAsync(then); return; }
+            if (!(bool) p["ok"] && p["code"].toString().isNotEmpty()) break;   // expirou ou ja usado
+        }
+        set([](View& x) { if (x.phase == Phase::Linking) { x.phase = Phase::Idle; x.linkCode.clear(); x.message = "Sign-in was not confirmed. Try again."; } });
+    }
+    void waitPurchase(const std::string& slug) {
+        cancel = false;
+        for (int i = 0; i < 300 && !cancel && !threadShouldExit(); ++i) {   // 15 min, a cada 3 s
+            wait(3000); refreshNow();
+            if (view().own.count(slug)) { set([](View& x) { x.phase = Phase::Idle; x.waitingSlug.clear(); x.message = "Unlocked. Enjoy!"; }); return; } }
+        set([](View& x) { if (x.phase == Phase::WaitingPayment) { x.phase = Phase::Idle; x.message = "Payment not confirmed yet. If you paid, it unlocks the next time PEDAL BOARD opens."; } });
+    }
+
+    struct Resp { int status = 0; juce::String body; };
+    Resp http(const juce::String& method, const juce::String& path, const juce::String& body, const juce::String& bearer) {
+        int code = 0; juce::URL url(juce::String(PB_STORE_URL) + path); if (method == "POST") url = url.withPOSTData(body.isEmpty() ? juce::String("{}") : body);
+        juce::String hdr = "Content-Type: application/json\r\nAccept: application/json\r\n"; if (bearer.isNotEmpty()) hdr << "Authorization: Bearer " << bearer << "\r\n";
+        auto opts = juce::URL::InputStreamOptions(method == "POST" ? juce::URL::ParameterHandling::inPostData : juce::URL::ParameterHandling::inAddress)
+                        .withExtraHeaders(hdr).withConnectionTimeoutMs(10000).withStatusCode(&code).withHttpRequestCmd(method);
+        if (auto in = url.createInputStream(opts)) return { code, in->readEntireStreamAsString() };
+        return {};
+    }
+    void queue(std::function<void()> job) { { const juce::ScopedLock l(jobLock); jobs.push_back(std::move(job)); } if (!isThreadRunning()) startThread(); notify(); }
+    void run() override {
+        while (!threadShouldExit()) { std::function<void()> j; { const juce::ScopedLock l(jobLock); if (!jobs.empty()) { j = std::move(jobs.front()); jobs.erase(jobs.begin()); } }
+            if (j) j(); else { wait(500); const juce::ScopedLock l(jobLock); if (jobs.empty()) return; } }
+    }
+};
+
+}  // namespace pbstore
