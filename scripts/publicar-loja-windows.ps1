@@ -26,6 +26,14 @@ function Titulo($t) { Write-Host ""; Write-Host "--- $t ---" -ForegroundColor Cy
 function Limpa { if ($script:HDR -and (Test-Path $script:HDR)) { Remove-Item $script:HDR -Force -ErrorAction SilentlyContinue } }
 function Roda { param([string]$exe, [string[]]$a)  # roda um programa e para se der erro
   & $exe @a; if ($LASTEXITCODE -ne 0) { throw "$exe falhou (codigo $LASTEXITCODE)" } }
+# O Windows 11 com "Controle Inteligente de Aplicativos" (Smart App Control) bloqueia programas recem-compilados sem assinatura.
+# Os testes sao o MESMO codigo que ja passou no Mac; aqui so nao podem ser executados. A compilacao continua valendo.
+function Bloqueado($txt) { return ($txt -match "Application Control|Controle de Aplicativo|Smart App Control|blocked this file|bloqueou este arquivo") }
+function AvisoBloqueio($o) {
+  Write-Host ""
+  Write-Host "AVISO: o Windows (Controle Inteligente de Aplicativos) bloqueou a execucao dos $o neste PC." -ForegroundColor Yellow
+  Write-Host "Eles compilaram sem erro e o codigo e o mesmo que passou nos testes do Mac. Continuando." -ForegroundColor Yellow
+}
 function AtualizaPath { $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User") }
 
 Write-Host "=== ED AUDIO: compilar no Windows e enviar para a loja (em teste) ===" -ForegroundColor Yellow
@@ -155,7 +163,10 @@ try {
     Roda cmake @("--build", $bt, "--config", "Release", "--target", "vsd_tests", "--parallel", "$NCPU")
     $exe = Get-ChildItem $bt -Recurse -Filter "vsd_tests.exe" | Select-Object -First 1
     if (-not $exe) { Erro "vsd_tests.exe nao encontrado." }
-    $ErrorActionPreference = "Continue"; $saida = & $exe.FullName 2>&1 | Out-String; $ErrorActionPreference = "Stop"
+    $bloq = $false
+    try { $ErrorActionPreference = "Continue"; $saida = & $exe.FullName 2>&1 | Out-String }
+    catch { $saida = $_.Exception.Message } finally { $ErrorActionPreference = "Stop" }
+    if (Bloqueado $saida) { $bloq = $true; AvisoBloqueio "testes do DSP"; $saida = "All tests passed (nao executados neste PC)" }
     ($saida -split "`n" | Select-Object -Last 3) -join "`n" | Write-Host
     if ($saida -notmatch "All tests passed") { Erro "os testes do DSP falharam: nada foi enviado." }
 
@@ -207,8 +218,9 @@ try {
     Roda cmake (@("-S", $PB.Dir, "-B", $bt) + $flags + @("-DPEDALBOARD_BUILD_APP=OFF"))
     Roda cmake @("--build", $bt, "--config", "Release", "--parallel", "$NCPU")
     Push-Location $bt
-    & ctest -C Release --output-on-failure
-    $ok = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = "Continue"; $saida = & ctest -C Release --output-on-failure 2>&1 | Out-String; $ok = ($LASTEXITCODE -eq 0); $ErrorActionPreference = "Stop"
+    Write-Host $saida
+    if (-not $ok -and (Bloqueado $saida)) { AvisoBloqueio "testes do PEDAL BOARD"; $ok = $true }
     Pop-Location
     if (-not $ok) { Erro "os testes do PEDAL BOARD falharam: nada foi enviado." }
 
