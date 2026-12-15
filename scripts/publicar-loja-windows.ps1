@@ -18,7 +18,7 @@ $STORE   = "https://edaudio.kruelenterprise.com"
 $BASE    = Join-Path $env:SystemDrive "ED"              # caminho curto: o JUCE tem caminhos longos
 $TOKFILE = Join-Path $env:APPDATA "EDAUDIO\store-publish-token.dat"
 $VSD = @{ Url = "https://github.com/kruelenterprise/signature-series.git"; Branch = "dsp/puresilence-v3"; Dir = (Join-Path $BASE "signature-series"); Slug = "valve-solo-distortion"; Version = "1.0.0" }
-$PB  = @{ Url = "https://github.com/kruelenterprise/pedalboard.git";        Branch = "loja-no-app";        Dir = (Join-Path $BASE "pedalboard");       Slug = "pedal-board" }
+$PB  = @{ Url = "https://github.com/kruelenterprise/pedalboard.git";        Branch = "main";        Dir = (Join-Path $BASE "pedalboard");       Slug = "pedal-board" }
 
 function Pausa { Write-Host ""; Read-Host "Aperte Enter para fechar" | Out-Null }
 function Erro($msg) { Write-Host ""; Write-Host "ERRO: $msg" -ForegroundColor Red; Write-Host "Tire uma captura desta janela e mande para o Claude."; Limpa; Pausa; exit 1 }

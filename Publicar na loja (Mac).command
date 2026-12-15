@@ -7,7 +7,7 @@
 # Uso: bash "Publicar na loja (Mac).command"   (versao padrao = a do CMakeLists.txt da main)
 export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 URL="https://github.com/kruelenterprise/pedalboard.git"
-BRANCH="${PB_BRANCH:-loja-no-app}"   # voltar para main depois do merge da compra dentro do app
+BRANCH="${PB_BRANCH:-main}"
 REPO="$HOME/PEDALBOARD-git"
 STORE="https://edaudio.kruelenterprise.com"
 SLUG="pedal-board"
