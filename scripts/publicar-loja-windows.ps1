@@ -228,20 +228,20 @@ try {
     if (Test-Path $b) { Remove-Item $b -Recurse -Force }
     Roda cmake (@("-S", $PB.Dir, "-B", $b) + $flags + @("-DPEDALBOARD_BUILD_APP=ON", "-DPEDALBOARD_STORE=ON", "-DPEDALBOARD_STORE_PUBKEY_HEX=$pubhex"))
     Roda cmake @("--build", $b, "--config", "Release", "--target", "PedalBoard", "--parallel", "$NCPU")
-    $exe = Get-ChildItem $b -Recurse -File -Filter "PEDAL BOARD.exe" | Where-Object { $_.FullName -match "Release" } | Select-Object -First 1
-    if (-not $exe) { Erro "PEDAL BOARD.exe nao encontrado depois da compilacao." }
+    $exe = Get-ChildItem $b -Recurse -File -Filter "ED Pedal Board.exe" | Where-Object { $_.FullName -match "Release" } | Select-Object -First 1
+    if (-not $exe) { Erro "ED Pedal Board.exe nao encontrado depois da compilacao." }
 
     Titulo "Enviando PEDAL BOARD $pbv para a loja (release em teste, codigo $commit)"
     $out = Join-Path $BASE "saida"; New-Item -ItemType Directory -Force -Path $out | Out-Null
     $stage = Join-Path $BASE "stage-pb"; if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
-    Copy-Item $exe.FullName (Join-Path $stage "PEDAL BOARD $pbv.exe")
-    $z = Join-Path $out "PEDAL-BOARD-$pbv-Windows.zip"; Zipa (Join-Path $stage "*") $z
+    Copy-Item $exe.FullName (Join-Path $stage "ED Pedal Board.exe")
+    $z = Join-Path $out "ED-Pedal-Board-$pbv-Windows.zip"; Zipa (Join-Path $stage "*") $z
     $code = Upload $PB.Slug $z $null $pbv
     if ($code -eq "401" -or $code -eq "403") { Recusada }
     if ($code -ne "200" -and $code -ne "201") { Erro "falha no envio do PEDAL BOARD (codigo $code)." }
     if ($DE -eq "digitada") { GuardaChave ((Get-Content $script:HDR -Raw) -replace '^Authorization: Bearer ', '' -replace '\s', ''); Write-Host "Chave guardada (criptografada para o seu usuario)." }
-    $enviados += "PEDAL-BOARD-$pbv-Windows.zip"
+    $enviados += "ED-Pedal-Board-$pbv-Windows.zip"
   }
 } catch {
   Erro $_.Exception.Message

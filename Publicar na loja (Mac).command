@@ -62,15 +62,15 @@ rm -rf build-loja
 cmake -S . -B build-loja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DPEDALBOARD_BUILTIN_EFFECTS=$BUILTIN -DPEDALBOARD_BUILD_APP=ON -DPEDALBOARD_STORE=ON -DPEDALBOARD_STORE_PUBKEY_HEX=$PUBHEX || erro "cmake falhou ao configurar."
 cmake --build build-loja --config Release --target PedalBoard -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 4)" || erro "a compilacao falhou (veja as ultimas linhas acima)."
-APP="$(find build-loja -name 'PEDAL BOARD.app' -type d | head -1)"
-[ -d "$APP" ] || erro "PEDAL BOARD.app nao encontrado depois da compilacao."
-echo "Arquiteturas: $(lipo -archs "$APP/Contents/MacOS/PEDAL BOARD" 2>/dev/null)"
+APP="$(find build-loja -name 'ED Pedal Board.app' -type d | head -1)"
+[ -d "$APP" ] || erro "ED Pedal Board.app nao encontrado depois da compilacao."
+echo "Arquiteturas: $(lipo -archs "$APP/Contents/MacOS/ED Pedal Board" 2>/dev/null)"
 
-FILE="PEDAL-BOARD-$VERSION-macOS.zip"
+FILE="ED-Pedal-Board-$VERSION-macOS.zip"
 rm -rf build-loja/stage "build-loja/$FILE"; mkdir -p build-loja/stage
-ditto "$APP" "build-loja/stage/PEDAL BOARD $VERSION.app"   # versao no nome: nao vira "PEDAL BOARD 2" ao baixar de novo
-codesign --force --deep -s - "build-loja/stage/PEDAL BOARD $VERSION.app" >/dev/null 2>&1 || true
-ditto -c -k --sequesterRsrc --keepParent "build-loja/stage/PEDAL BOARD $VERSION.app" "build-loja/$FILE" || erro "nao consegui compactar."
+ditto "$APP" "build-loja/stage/ED Pedal Board.app"   # sem versao no nome (decisao do dono, 15/12)
+codesign --force --deep -s - "build-loja/stage/ED Pedal Board.app" >/dev/null 2>&1 || true
+ditto -c -k --sequesterRsrc --keepParent "build-loja/stage/ED Pedal Board.app" "build-loja/$FILE" || erro "nao consegui compactar."
 ls -lh "build-loja/$FILE"
 
 echo; echo "--- Enviando para a loja (release em teste): versao $VERSION, edicao $EDNAME, codigo $COMMIT ---"

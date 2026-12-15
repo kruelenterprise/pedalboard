@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>PEDALBOARD</string>
-  <key>CFBundleDisplayName</key><string>PEDAL BOARD</string>
+  <key>CFBundleDisplayName</key><string>ED Pedal Board</string>
   <key>CFBundleIdentifier</key><string>com.kruelenterprise.pedalboard.launcher</string>
   <key>CFBundleExecutable</key><string>PEDALBOARD-launcher</string>
   <key>CFBundleIconFile</key><string>PEDALBOARD</string>

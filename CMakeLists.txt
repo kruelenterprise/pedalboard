@@ -94,7 +94,7 @@ if(PEDALBOARD_BUILD_APP)
     juce_add_binary_data(pedalboard_skin SOURCES Assets/BronzeInterface.png Assets/PedalboardSkin.png Assets/LibrarySkin.png)
   endif()
   juce_add_gui_app(PedalBoard
-    PRODUCT_NAME "PEDAL BOARD"
+    PRODUCT_NAME "ED Pedal Board"
     ICON_BIG "${CMAKE_SOURCE_DIR}/Assets/PedalBoard_icon.png"
     COMPANY_NAME "Kruel Enterprise"
     BUNDLE_ID com.kruelenterprise.pedalboard
