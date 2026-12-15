@@ -24,6 +24,7 @@ git fetch origin --prune || erro "nao consegui buscar o projeto no GitHub."
 git checkout -B "$BRANCH" "origin/$BRANCH" 2>&1 | tail -1 || erro "nao consegui atualizar o projeto (alteracoes locais em $REPO?)."
 git submodule sync --recursive >/dev/null; git submodule update --init --recursive || erro "nao consegui baixar os pedais (submodulos external/*)."
 COMMIT=$(git rev-parse --short HEAD)
+ONMAIN=no; git merge-base --is-ancestor HEAD origin/main 2>/dev/null && ONMAIN=yes   # o admin mostra se este build ja esta na main
 VERSION=$(sed -n 's/^project(PEDALBOARD VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
 [ -n "${1:-}" ] && VERSION="$1"
 [ -n "$VERSION" ] || erro "nao achei a versao no CMakeLists.txt."
@@ -77,6 +78,7 @@ echo; echo "--- Enviando para a loja (release em teste): versao $VERSION, edicao
 CODE=$(curl -sS -o /tmp/pb_resp.txt -w '%{http_code}' -X POST "$STORE/api/factory/upload" \
   -H @"$HDR" -H "x-product-slug: $SLUG" -H "x-file-name: $FILE" -H "x-platform: macos" -H "x-arch: universal" \
   -H "x-version: $VERSION" -H "x-release-status: testing" -H "x-min-os: macOS 11" \
+  -H "x-build-commit: $COMMIT" -H "x-build-branch: $BRANCH" -H "x-build-on-main: $ONMAIN" -H "x-build-edition: store: all effects locked" \
   -H "Content-Type: application/zip" --data-binary @"build-loja/$FILE")
 cat /tmp/pb_resp.txt; echo
 rm -f "$HDR"

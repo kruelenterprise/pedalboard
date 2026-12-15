@@ -103,12 +103,18 @@ function Recusada {
   Erro "a loja recusou a chave. Rode de novo e cole a chave copiada em /admin/factory."
 }
 
-function Upload($slug, $file, $fmt, $version) {  # devolve o codigo HTTP
+function GitInfo($dir, $edicao) {  # origem do build para o admin da loja: commit, branch e se ja esta na main
+  $c = (git -C $dir rev-parse --short HEAD).Trim(); $b = (git -C $dir rev-parse --abbrev-ref HEAD).Trim()
+  git -C $dir merge-base --is-ancestor HEAD origin/main 2>$null; $m = if ($LASTEXITCODE -eq 0) { "yes" } else { "no" }
+  return @("-H", "x-build-commit: $c", "-H", "x-build-branch: $b", "-H", "x-build-on-main: $m", "-H", "x-build-edition: $edicao")
+}
+function Upload($slug, $file, $fmt, $version, $extra = @()) {  # devolve o codigo HTTP
   $a = @("-sS", "-o", "$env:TEMP\ed-resp.txt", "-w", "%{http_code}", "-X", "POST", "$STORE/api/factory/upload",
          "-H", "@$script:HDR", "-H", "x-product-slug: $slug", "-H", "x-file-name: $(Split-Path $file -Leaf)",
          "-H", "x-platform: windows", "-H", "x-arch: x64", "-H", "x-version: $version",
          "-H", "x-release-status: testing", "-H", "x-min-os: Windows 10", "-H", "Content-Type: application/zip", "--data-binary", "@$file")
   if ($fmt) { $a += @("-H", "x-format: $fmt") }
+  if ($extra.Count) { $a += $extra }
   $code = & curl.exe @a
   Get-Content "$env:TEMP\ed-resp.txt" -ErrorAction SilentlyContinue | Write-Host
   return "$code"
@@ -184,7 +190,7 @@ try {
     foreach ($p in @(@{ F = "vst3"; Src = $vst3.FullName; Z = "Valve-Solo-Distortion-$($VSD.Version)-Windows-VST3.zip" },
                      @{ F = "standalone"; Src = $app.FullName; Z = "Valve-Solo-Distortion-$($VSD.Version)-Windows-App.zip" })) {
       $z = Join-Path $out $p.Z; Zipa $p.Src $z
-      $code = Upload $VSD.Slug $z $p.F $VSD.Version
+      $code = Upload $VSD.Slug $z $p.F $VSD.Version (GitInfo $VSD.Dir "Valve Solo")
       if ($code -eq "401" -or $code -eq "403") { Recusada }
       if ($code -ne "200" -and $code -ne "201") { Erro "falha no envio de $($p.Z) (codigo $code)." }
       $enviados += $p.Z
@@ -237,7 +243,7 @@ try {
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
     Copy-Item $exe.FullName (Join-Path $stage "ED Pedal Board.exe")
     $z = Join-Path $out "ED-Pedal-Board-$pbv-Windows.zip"; Zipa (Join-Path $stage "*") $z
-    $code = Upload $PB.Slug $z $null $pbv
+    $code = Upload $PB.Slug $z $null $pbv (GitInfo $PB.Dir "store: all effects locked")
     if ($code -eq "401" -or $code -eq "403") { Recusada }
     if ($code -ne "200" -and $code -ne "201") { Erro "falha no envio do PEDAL BOARD (codigo $code)." }
     if ($DE -eq "digitada") { GuardaChave ((Get-Content $script:HDR -Raw) -replace '^Authorization: Bearer ', '' -replace '\s', ''); Write-Host "Chave guardada (criptografada para o seu usuario)." }
