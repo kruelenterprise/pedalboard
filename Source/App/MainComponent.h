@@ -736,7 +736,7 @@ private:
                 if (v.phase != pbstore::Client::Phase::Idle) { cl.cancelWaiting(); return; }
                 if (v.updateAvailable && !known()) { juce::URL(v.appPageUrl).launchInDefaultBrowser(); return; }
                 cl.buy(this->slug); };
-            secondary.onClick = [this] { const auto v = cl.view(); if (v.signedIn) cl.signOut(); else cl.signIn(); };
+            secondary.onClick = [this] { cl.signIn(); };
             refresh();
         }
         bool known() const { pbstore::Item it; return cl.item(slug, it) != nullptr; }
@@ -749,8 +749,8 @@ private:
             else if (has && it.status == pbstore::Status::ForSale) primary.setButtonText(TR("COMPRAR ") + juce::String(it.price));
             else primary.setButtonText(TR("VER NA LOJA"));
             primary.setEnabled(!owned || v.phase != pbstore::Client::Phase::Idle);
-            secondary.setButtonText(v.signedIn ? TR("SAIR DA CONTA") : TR("ENTRAR COM A CONTA ED AUDIO"));
-            info = v.signedIn ? TR("Conta: ") + v.email : TR("Suas compras ficam na sua conta: valem em todas as atualizacoes e reinstalacoes.");
+            secondary.setButtonText(TR("ENTRAR COM A CONTA ED AUDIO")); secondary.setVisible(!v.signedIn);   // conta e "sair" ficam em SETUP, nao aqui
+            info = v.signedIn ? juce::String() : TR("Suas compras ficam na sua conta: valem em todas as atualizacoes e reinstalacoes.");
             msg = v.message; code = v.linkCode;
             if (v.updateAvailable) msg = (msg.isEmpty() ? juce::String() : msg + "\n") + TR("Nova versao do PEDAL BOARD: ") + v.latestVersion + TR(" (efeitos novos). Baixe na loja.");
             repaint();
