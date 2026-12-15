@@ -39,11 +39,11 @@ jobs:
         id: pack
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Path build -Recurse -Filter 'PEDAL BOARD.exe' | Where-Object { $_.FullName -match 'Release' } | Select-Object -First 1
-          if (-not $exe) { throw 'PEDAL BOARD.exe nao encontrado' }
-          $file = "PEDAL-BOARD-${{ steps.v.outputs.version }}-Windows.zip"
+          $exe = Get-ChildItem -Path build -Recurse -Filter 'ED Pedal Board.exe' | Where-Object { $_.FullName -match 'Release' } | Select-Object -First 1
+          if (-not $exe) { throw 'ED Pedal Board.exe nao encontrado' }
+          $file = "ED-Pedal-Board-${{ steps.v.outputs.version }}-Windows.zip"
           New-Item -ItemType Directory -Force -Path stage | Out-Null
-          Copy-Item $exe.FullName "stage/PEDAL BOARD ${{ steps.v.outputs.version }}.exe"
+          Copy-Item $exe.FullName "stage/ED Pedal Board.exe"
           Compress-Archive -Path 'stage/*' -DestinationPath $file -Force
           Get-Item $file | Format-List Name, Length
           "file=$file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8

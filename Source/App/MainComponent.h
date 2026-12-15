@@ -42,6 +42,12 @@ inline juce::Colour tint(pb::Category c) { return c == pb::Category::Dynamics ? 
 }
 #include "Strip.h"
 #include "Presets.h"
+#ifndef PB_STORE
+#define PB_STORE 0   // 1 = edicao da loja: efeitos travados ate a compra (Store/StoreClient.h). 0 = build local do dono, tudo liberado
+#endif
+#if PB_STORE
+#include "Store/StoreClient.h"
+#endif
 
 // Balao de ajuda: os plugins embutidos escrevem em ingles; aqui o texto vira o idioma escolhido (PT/ES).
 class PbTooltipWindow : public juce::TooltipWindow {
@@ -95,6 +101,10 @@ public:
         h.chainReplaced = [this] { closeEditor(); currentSnap = -1; baseState.clear(); pendingSnapState.clear(); };   // snapshot aceso e desligado (nao alterado) para nao ser sobrescrito pelo auto-salvar
         strip = std::make_unique<pbui::Strip>(board, dataFile("x").getParentDirectory(), h); addAndMakeVisible(strip->request);
         loadTimbre(); resized(); startTimerHz(30);
+#if PB_STORE
+        store = std::make_unique<pbstore::Client>(juce::JUCEApplication::getInstance() ? juce::JUCEApplication::getInstance()->getApplicationVersion() : juce::String("0"));
+        store->onChange = [this] { enforceLocks(); if (auto* sp = dynamic_cast<StorePanel*>(editor.get())) sp->refresh(); repaint(); };
+#endif
     }
     ~MainComponent() override {
         stopTimer(); board.recStop(); juce::LookAndFeel::setDefaultLookAndFeel(nullptr); deviceManager.removeChangeListener(this); deviceManager.removeMidiInputDeviceCallback({}, this);
@@ -315,6 +325,7 @@ public:
             const auto infos = visibleEffects();
             for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(p)) {
                 if (e.mods.isPopupMenu()) { if (infos[k]->external) externalMenu(infos[k]->id, infos[k]->name); return; }
+                if (locked(infos[k]->id)) { openStore(infos[k]->id); return; }   // travado: abre a compra (o mais direto possivel)
                 addEffect(*infos[k]); return; }
             if (cardRect((int) infos.size()).contains(p)) startAddExternal();
         }
@@ -452,17 +463,18 @@ private:
             if (i == 0) {   // ALL EFFECTS: a arte traz o destaque sempre aceso; aqui e apagado e redesenhado conforme a selecao
                 g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(33, y - 25, 278, 50), 10.f); drawGridIcon(g, 70.f, y);
                 g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f).withKerningFactor(0.06f)); g.drawText("ALL EFFECTS", 112, (int) y - 14, 150, 28, juce::Justification::centredLeft);
-                g.drawText("(" + juce::String(countIn(-1)) + ")", 244, (int) y - 14, 52, 28, juce::Justification::centredRight);
+                drawBadge(g, y, -1, 244.f);
             } else {
                 // a arte traz as categorias fora de ordem: apaga a linha, copia o icone da arte (da linha original da categoria) e escreve o nome
                 g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(40, y - 17, 264, 34), 6.f);
                 { const float sy = pbui::kRowY[cat + 1]; g.drawImage(skinBoard, 46, (int) (y - 17.f), 62, 34, 46, (int) (sy - 17.f), 62, 34); }
                 g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f).withKerningFactor(0.04f)); g.drawText(alphaName(i - 1), 122, (int) y - 14, 150, 28, juce::Justification::centredLeft);
                 g.setFont(juce::FontOptions(16.f));
-                g.drawText("(" + juce::String(countIn(cat)) + ")", 246, (int) y - 14, 52, 28, juce::Justification::centredRight);
+                drawBadge(g, y, cat, 246.f);
             }
-            if (sel) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, y - 19, 268, 38), 9.f, 2.f); }   // contorno laranja solido, igual para todas as categorias
         }
+        // contorno laranja solido, igual para todas as categorias; desenhado DEPOIS de todas as linhas (o fundo da linha de baixo apagava a borda inferior)
+        for (int i = 0; i < 14; ++i) { const int cat = i == 0 ? -1 : kAlphaCat[i - 1]; if (cat == category) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, pbui::kRowY[i] - 19, 268, 38), 9.f, 2.f); } }
     }
     static void drawGridIcon(juce::Graphics& g, float cx, float cy) { g.setColour(pbui::text); for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) g.drawRoundedRectangle(cx - 13 + (float) a * 15, cy - 13 + (float) b * 15, 11, 11, 2.f, 1.8f); }
 
@@ -542,7 +554,7 @@ private:
             const auto r = slotRect(i);
             if (dragging && dragSlot >= 0 && slotHit(i, toSkin(dragPos)) && i != dragSlot) { g.setColour(pbui::orange.withAlpha(0.25f)); g.fillRoundedRectangle(r.expanded(4), 12.f); }
             if (auto* p = board.pedal(i)) { if (dragging && dragSlot == i) continue;
-                if (const auto* e = pb::findEffect(p->id())) drawCard(g, cardBox(i), *e, !p->bypass.load());
+                if (const auto* e = pb::findEffect(p->id())) { drawCard(g, cardBox(i), *e, !p->bypass.load()); drawLock(g, cardBox(i), e->id); }
                 const auto cx = closeCross(i); g.setColour(juce::Colour(0xdd0b0c0d)); g.fillEllipse(cx); g.setColour(pbui::silver); g.drawEllipse(cx, 1.6f);
                 g.setFont(juce::FontOptions(18.f * cardK(i) / 0.87f, juce::Font::bold)); g.drawText("x", cx.translated(0.f, -1.f), juce::Justification::centred);
                 if (i == highlightSlot && highlightUntil > juce::Time::getMillisecondCounter()) { g.setColour(pbui::orange.withAlpha(0.9f)); g.drawRoundedRectangle(r.expanded(5.f), 12.f, 3.5f); } }
@@ -580,7 +592,7 @@ private:
         g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.2f)); g.drawText("EFFECTS LIBRARY", 356, 293, 620, 32, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xff15171a)); g.fillRoundedRectangle(pbui::R(1000, 291, 560, 30), 8.f); g.setColour(juce::Colour(0xff3c4044)); g.drawRoundedRectangle(pbui::R(1000.5f, 291.5f, 559, 29), 8.f, 1.3f);
         const auto infos = visibleEffects();
-        for (size_t k = 0; k < infos.size(); ++k) drawCard(g, cardRect((int) k), *infos[k], true, true);
+        for (size_t k = 0; k < infos.size(); ++k) { drawCard(g, cardRect((int) k), *infos[k], true, true); drawLock(g, cardRect((int) k), infos[k]->id); }
         drawAddCard(g, cardRect((int) infos.size()));
         if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(20.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? TR("Nenhum efeito aqui ainda.") : TR("Nenhum efeito."), pbui::kGrid.withTrimmedTop(260).withTrimmedLeft(150), juce::Justification::topLeft); }
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + TR(" efeito(s). Clique num efeito para colocar na cadeia (") + juce::String(board.count()) + "/" + juce::String(visibleSlots()) + TR(").  A cadeia cresce sozinha ate 12.  Efeito novo: use o cartao ADICIONAR EFEITO (plugin VST3 / AU), sem mexer no codigo."), 358, 760, 1260, 26, juce::Justification::centredLeft);
@@ -676,7 +688,95 @@ private:
         juce::PopupMenu m; m.addItem(1, TR("Remover ") + juce::String(name) + TR(" da biblioteca"));
         m.showMenuAsync(juce::PopupMenu::Options(), [this, id, name](int r) { if (r == 1) { external.remove(id); flash(juce::String(name) + TR(" REMOVIDO DA BIBLIOTECA")); repaint(); } });
     }
-    void toggleBypass(int slot) { if (auto* p = board.pedal(slot)) { p->bypass.store(!p->bypass.load()); flash(juce::String(p->name()) + (p->bypass.load() ? TR(" DESLIGADO") : TR(" LIGADO")), 1200); repaint(); } }
+    // ---------------------------------------------------------------- loja (efeitos travados, badges, compra)
+    bool locked(const std::string& id) const {
+#if PB_STORE
+        return store && !store->unlocked(id);
+#else
+        juce::ignoreUnused(id); return false;
+#endif
+    }
+    // Efeito travado que esteja na cadeia (preset, snapshot, conta que saiu) fica desligado; roda no timer da interface.
+    void enforceLocks() { for (int i = 0; i < pb::Board::kSlots; ++i) if (auto* p = board.pedal(i)) if (locked(p->id()) && !p->bypass.load()) p->bypass.store(true); }
+    void drawLock(juce::Graphics& g, pbui::R r, const std::string& id) {
+        if (!locked(id)) return;
+        g.setColour(juce::Colours::black.withAlpha(0.55f)); g.fillRoundedRectangle(r, 14.f);
+        const float cx = r.getCentreX(), cy = r.getY() + r.getHeight() * 0.40f, s = std::min(r.getWidth(), r.getHeight()) * 0.16f;
+        g.setColour(pbui::orange); g.drawRoundedRectangle(cx - s * 0.55f, cy - s * 1.15f, s * 1.1f, s * 1.1f, s * 0.5f, s * 0.16f); g.fillRoundedRectangle(cx - s * 0.85f, cy - s * 0.4f, s * 1.7f, s * 1.3f, s * 0.2f);
+        juce::String label = TR("COMPRAR");
+#if PB_STORE
+        pbstore::Item it; if (store && store->item(pbstore::storeSlug(id), it)) label = it.status == pbstore::Status::ForSale ? juce::String(it.price) : it.status == pbstore::Status::Free ? TR("GRATIS") : it.status == pbstore::Status::ComingSoon ? TR("EM BREVE") : TR("COMPRAR");
+#endif
+        const pbui::R pill { r.getX() + r.getWidth() * 0.12f, r.getBottom() - r.getHeight() * 0.25f, r.getWidth() * 0.76f, r.getHeight() * 0.13f };
+        g.setColour(pbui::orange); g.fillRoundedRectangle(pill, pill.getHeight() * 0.5f);
+        g.setColour(juce::Colour(0xff120c06)); g.setFont(juce::FontOptions(pill.getHeight() * 0.62f, juce::Font::bold)); g.drawFittedText(label, pill.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+    }
+    // Badge de cada categoria: "tem/total" e, em laranja, quantos efeitos NOVOS a loja tem nessa categoria (atualize o app).
+    void drawBadge(juce::Graphics& g, float y, int cat, float right) {
+#if PB_STORE
+        if (store) {
+            std::vector<std::pair<std::string, int>> inst; for (auto& e : pb::effects()) inst.push_back({ e.id, (int) e.category });
+            const auto v = store->view(); const auto b = pbstore::badges(inst, v.catalog, v.own, pb::kNumCategories); const auto& x = b[(size_t) (cat + 1)];
+            g.setFont(juce::FontOptions(15.f)); g.setColour(x.locked > 0 ? pbui::dim : pbui::text);
+            g.drawText(juce::String(x.owned) + "/" + juce::String(x.installed + x.fresh), (int) right, (int) y - 14, 52, 28, juce::Justification::centredRight);
+            if (x.fresh > 0) { const pbui::R pill { right - 34.f, y - 10.f, 40.f, 20.f }; g.setColour(pbui::orange); g.fillRoundedRectangle(pill, 10.f);
+                g.setColour(juce::Colour(0xff120c06)); g.setFont(juce::FontOptions(12.f, juce::Font::bold)); g.drawText("+" + juce::String(x.fresh) + TR(" NOVO"), pill.expanded(14.f, 0.f).withX(pill.getX() - 7.f).toNearestInt(), juce::Justification::centred); }
+            return; }
+#endif
+        g.drawText("(" + juce::String(countIn(cat)) + ")", (int) right, (int) y - 14, 52, 28, juce::Justification::centredRight);
+    }
+#if PB_STORE
+    std::unique_ptr<pbstore::Client> store;
+    // Painel da compra: um botao principal (Comprar / Entrar), o codigo da conexao quando preciso, e o que esta acontecendo.
+    struct StorePanel : juce::Component {
+        StorePanel(pbstore::Client& c, std::string slug, juce::String effName, std::function<void()> closeCb) : cl(c), slug(std::move(slug)), name(std::move(effName)) {
+            for (auto* b : { &primary, &secondary, &close }) addAndMakeVisible(*b);
+            close.setButtonText(TR("FECHAR")); close.onClick = std::move(closeCb);
+            primary.onClick = [this] { const auto v = cl.view();
+                if (v.phase != pbstore::Client::Phase::Idle) { cl.cancelWaiting(); return; }
+                if (v.updateAvailable && !known()) { juce::URL(v.appPageUrl).launchInDefaultBrowser(); return; }
+                cl.buy(this->slug); };
+            secondary.onClick = [this] { const auto v = cl.view(); if (v.signedIn) cl.signOut(); else cl.signIn(); };
+            refresh();
+        }
+        bool known() const { pbstore::Item it; return cl.item(slug, it) != nullptr; }
+        void refresh() {
+            const auto v = cl.view(); pbstore::Item it; const bool has = cl.item(slug, it) != nullptr; const bool owned = v.own.count(slug) > 0;
+            if (v.phase == pbstore::Client::Phase::Linking) primary.setButtonText(TR("CANCELAR"));
+            else if (v.phase == pbstore::Client::Phase::WaitingPayment) primary.setButtonText(TR("CANCELAR ESPERA"));
+            else if (owned) primary.setButtonText(TR("LIBERADO"));
+            else if (has && it.status == pbstore::Status::Free) primary.setButtonText(TR("PEGAR GRATIS"));
+            else if (has && it.status == pbstore::Status::ForSale) primary.setButtonText(TR("COMPRAR ") + juce::String(it.price));
+            else primary.setButtonText(TR("VER NA LOJA"));
+            primary.setEnabled(!owned || v.phase != pbstore::Client::Phase::Idle);
+            secondary.setButtonText(v.signedIn ? TR("SAIR DA CONTA") : TR("ENTRAR COM A CONTA ED AUDIO"));
+            info = v.signedIn ? TR("Conta: ") + v.email : TR("Suas compras ficam na sua conta: valem em todas as atualizacoes e reinstalacoes.");
+            msg = v.message; code = v.linkCode;
+            if (v.updateAvailable) msg = (msg.isEmpty() ? juce::String() : msg + "\n") + TR("Nova versao do PEDAL BOARD: ") + v.latestVersion + TR(" (efeitos novos). Baixe na loja.");
+            repaint();
+        }
+        void paint(juce::Graphics& g) override {
+            g.setColour(juce::Colour(0xff0b0c0d)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
+            auto r = getLocalBounds().reduced(28); g.setColour(pbui::orange); g.setFont(juce::FontOptions(30.f, juce::Font::bold)); g.drawText(name, r.removeFromTop(44), juce::Justification::centredLeft);
+            g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f)); g.drawFittedText(info, r.removeFromTop(30), juce::Justification::centredLeft, 1);
+            if (code.isNotEmpty()) { r.removeFromTop(16); g.setFont(juce::FontOptions(18.f)); g.drawText(TR("Confira se o navegador mostra este codigo:"), r.removeFromTop(28), juce::Justification::centredLeft);
+                g.setColour(pbui::orange); g.setFont(juce::FontOptions(54.f, juce::Font::bold).withKerningFactor(0.15f)); g.drawText(code, r.removeFromTop(70), juce::Justification::centredLeft); }
+            g.setColour(pbui::dim); g.setFont(juce::FontOptions(17.f)); r.removeFromTop(10); g.drawFittedText(msg, r.removeFromTop(90), juce::Justification::topLeft, 4);
+        }
+        void resized() override { auto r = getLocalBounds().reduced(28); auto bot = r.removeFromBottom(54); close.setBounds(bot.removeFromRight(150)); bot.removeFromRight(14); secondary.setBounds(bot.removeFromRight(330)); bot.removeFromRight(14); primary.setBounds(bot.removeFromRight(300)); }
+        pbstore::Client& cl; std::string slug; juce::String name, info, msg, code; juce::TextButton primary, secondary, close;
+    };
+#endif
+    void openStore(const std::string& effectId) {
+#if PB_STORE
+        if (!store) return; const auto* e = pb::findEffect(effectId); const auto slug = pbstore::storeSlug(effectId); if (slug.empty()) return;
+        closeEditor(); editor = std::make_unique<StorePanel>(*store, slug, e ? juce::String(e->name) : juce::String(slug), [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); });
+        editorBounds = { 480, 300, 1000, 470 }; addAndMakeVisible(*editor); resized(); search.setVisible(false); store->refresh();
+#else
+        juce::ignoreUnused(effectId);
+#endif
+    }
+    void toggleBypass(int slot) { if (auto* p = board.pedal(slot); p && locked(p->id())) { openStore(p->id()); return; } if (auto* p = board.pedal(slot)) { p->bypass.store(!p->bypass.load()); flash(juce::String(p->name()) + (p->bypass.load() ? TR(" DESLIGADO") : TR(" LIGADO")), 1200); repaint(); } }
     void removeSlot(int slot) { closeEditor(); auto p = board.remove(slot); if (p) flash(juce::String(p->name()) + TR(" REMOVIDO")); p.reset(); repaint(); }
     void slotMenu(int slot) {
         juce::PopupMenu m; auto* p = board.pedal(slot); if (!p) return;
@@ -684,7 +784,9 @@ private:
         m.showMenuAsync(juce::PopupMenu::Options(), [this, slot](int id) { if (id == 1) openEditor(slot); else if (id == 2) toggleBypass(slot); else if (id == 3) { board.swapSlots(slot, slot - 1); repaint(); } else if (id == 4) { board.swapSlots(slot, slot + 1); repaint(); } else if (id == 5) removeSlot(slot); });
     }
     void openEditor(int slot) {
-        auto* p = board.pedal(slot); if (!p) return; closeEditor();
+        auto* p = board.pedal(slot); if (!p) return;
+        if (locked(p->id())) { openStore(p->id()); return; }   // travado: nao abre o painel (nem pelo clique no pedal, nem pelo menu Editar); abre a compra
+        closeEditor();
         const juce::String title = juce::String(p->name()) + TR("  -  SLOT ") + juce::String(slot + 1);
         auto closer = [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); };
 #if PB_BUILTIN_EFFECTS
@@ -778,7 +880,7 @@ private:
     }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { savePrefs(); }
     int prefsTick = 0;
-    void timerCallback() override { if (++snapTick >= 15) { snapTick = 0; autoUpdateSnap(); } checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } if (strip) strip->tick(); if (++warnTick == 75) warnBuiltinMic();
+    void timerCallback() override { enforceLocks(); if (++snapTick >= 15) { snapTick = 0; autoUpdateSnap(); } checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } if (strip) strip->tick(); if (++warnTick == 75) warnBuiltinMic();
         if (dragging && dragSlot >= 0 && page == 0 && visibleSlots() > 6) { const auto q = toSkin(dragPos); const auto v = stripView(); const float old = scrollX; if (q.x < v.getX() + 60.f) scrollX -= 16.f; else if (q.x > v.getRight() - 60.f) scrollX += 16.f; clampScroll(); if (scrollX != old) repaint(); }
         repaint(map({ 0, 104, 1624, 165 })); if (page == 0) repaint(map({ 330, 525, 1260, 30 })), repaint(map({ 1256, 802, 330, 100 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
     void warnBuiltinMic() {   // a causa mais comum de TR("so microfonia"): entrada = microfone do computador, saida = caixa

@@ -11,7 +11,7 @@ cd "$REPO"
 # Abertura rapida (icone da Mesa): se o app ja foi compilado, abre NA HORA. A atualizacao so roda com --update
 # (o "Atualizar e Abrir PEDAL BOARD.command" usa). Em segundo plano, avisa se existe versao nova.
 MODE="${1:-}"
-APP_EXISTENTE="$(find build -name 'PEDAL BOARD.app' -path '*Release*' 2>/dev/null | head -1 || true)"
+APP_EXISTENTE="$(find build -name 'ED Pedal Board.app' -path '*Release*' 2>/dev/null | head -1 || true)"
 # O icone da Mesa SEMPRE atualiza sozinho: se ha versao nova no GitHub, baixa, compila e abre a nova. Se nao ha (ou esta sem internet), abre na hora.
 if [ "$MODE" != "--update" ] && [ -n "$APP_EXISTENTE" ]; then
   NOVA=0
@@ -35,7 +35,7 @@ fi
 /usr/bin/osascript -e 'display dialog "Atualizando e compilando o PEDAL BOARD..." & return & return & "Pode levar alguns minutos na primeira vez. Nao precisa fazer nada: o app abre sozinho quando terminar." with title "PEDAL BOARD" buttons {"OK"} default button "OK" with icon note giving up after 3600' >/dev/null 2>&1 &
 AVISO=$!
 trap 'kill $AVISO 2>/dev/null || true' EXIT
-pkill -x "PEDAL BOARD" 2>/dev/null || true
+pkill -x "ED Pedal Board" 2>/dev/null || true
 echo "Versao: $(git log --oneline -1)"
 mkdir -p build
 STAMP="$(git rev-parse HEAD; git submodule status | awk '{print $1}')"
@@ -53,8 +53,8 @@ falha() {   # mostra os erros do compilador no fim da saida (o Xcode os enterra 
 if [ -n "$APP_EXISTENTE" ] && [ "$(cat build/.stamp 2>/dev/null || true)" = "$STAMP" ]; then kill $AVISO 2>/dev/null || true; open "$APP_EXISTENTE"; echo "Sem mudancas desde a ultima compilacao: aberto."; exit 0; fi
 if [ -f build/CMakeCache.txt ]; then cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >"$LOGB" 2>&1 || falha; else cmake -S . -B build -G Xcode >"$LOGB" 2>&1 || falha; fi
 cmake --build build --config Release --target PedalBoard -j 4 >>"$LOGB" 2>&1 || falha
-APP="$(find build -name 'PEDAL BOARD.app' -path '*Release*' | head -1)"
-[ -n "$APP" ] || { echo "PEDAL BOARD.app nao encontrado depois da compilacao."; exit 1; }
+APP="$(find build -name 'ED Pedal Board.app' -path '*Release*' | head -1)"
+[ -n "$APP" ] || { echo "ED Pedal Board.app nao encontrado depois da compilacao."; exit 1; }
 printf "%s" "$STAMP" > build/.stamp
 kill $AVISO 2>/dev/null || true
 open "$APP"
