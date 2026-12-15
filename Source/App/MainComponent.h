@@ -103,7 +103,7 @@ public:
         loadTimbre(); resized(); startTimerHz(30);
 #if PB_STORE
         store = std::make_unique<pbstore::Client>(juce::JUCEApplication::getInstance() ? juce::JUCEApplication::getInstance()->getApplicationVersion() : juce::String("0"));
-        store->onChange = [this] { enforceLocks(); if (auto* sp = dynamic_cast<StorePanel*>(editor.get())) sp->refresh(); repaint(); };
+        store->onChange = [this] { enforceLocks(); if (setup) setup->refreshAccount(); if (auto* sp = dynamic_cast<StorePanel*>(editor.get())) sp->refresh(); repaint(); };
 #endif
     }
     ~MainComponent() override {
@@ -941,14 +941,34 @@ private:
             lang.onChange = [this] { owner.setLanguage(lang.getSelectedId() - 1); }; addAndMakeVisible(lang);
             gl.setText(TR("Ganho de entrada"), juce::dontSendNotification); gl.setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(gl);
             close.setButtonText(TR("FECHAR")); close.onClick = [this] { owner.savePrefs(); juce::MessageManager::callAsync([o = &owner] { o->closeEditor(); }); }; addAndMakeVisible(close);
+#if PB_STORE
+            acct.setColour(juce::Label::textColourId, pbui::text); addAndMakeVisible(acct); addAndMakeVisible(acctBtn);
+            acctBtn.onClick = [this] { if (!owner.store) return; if (owner.store->view().signedIn) owner.store->signOut(); else owner.store->signIn(); };
+            refreshAccount();
+#endif
             saveBtn.setButtonText(TR("SALVAR PREFERENCIAS")); saveBtn.onClick = [this] { owner.flash(owner.savePrefs() ? TR("PREFERENCIAS SALVAS (ficam para a proxima vez)") : TR("NAO FOI POSSIVEL SALVAR AS PREFERENCIAS"), 4000); }; addAndMakeVisible(saveBtn);
         }
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff101213)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
             g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.1f)); g.drawText(TR("SETUP  -  AUDIO E MIDI"), 20, 14, 600, 36, juce::Justification::centredLeft); }
         void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); top.removeFromRight(10); saveBtn.setBounds(top.removeFromRight(210)); top.removeFromRight(10); lang.setBounds(top.removeFromRight(170)); r.removeFromTop(8);
-            auto row = r.removeFromTop(34); chan.setBounds(row.removeFromLeft(380)); row.removeFromLeft(20); gl.setBounds(row.removeFromLeft(140)); gain.setBounds(row.removeFromLeft(320)); r.removeFromTop(12); selector.setBounds(r); }
+            auto row = r.removeFromTop(34); chan.setBounds(row.removeFromLeft(380)); row.removeFromLeft(20); gl.setBounds(row.removeFromLeft(140)); gain.setBounds(row.removeFromLeft(320)); r.removeFromTop(12);
+#if PB_STORE
+            { auto a = r.removeFromTop(34); acctBtn.setBounds(a.removeFromRight(140)); a.removeFromRight(10); acct.setBounds(a); r.removeFromTop(12); }
+#endif
+            selector.setBounds(r); }
+#if PB_STORE
+        // Mostra quem esta conectado a conta ED AUDIO (e-mail) e permite entrar/sair.
+        void refreshAccount() {
+            if (!owner.store) return; const auto v = owner.store->view();
+            acct.setText(v.signedIn ? juce::String("ED AUDIO account: ") + (v.email.isNotEmpty() ? v.email : juce::String("connected")) : juce::String("ED AUDIO account: not connected"), juce::dontSendNotification);
+            acctBtn.setButtonText(v.phase == pbstore::Client::Phase::Linking ? "WAITING..." : v.signedIn ? "SIGN OUT" : "SIGN IN");
+        }
+#endif
     private:
         MainComponent& owner; juce::AudioDeviceSelectorComponent selector; juce::ComboBox chan, lang; juce::Slider gain; juce::Label gl; juce::TextButton close, saveBtn;
+#if PB_STORE
+        juce::Label acct; juce::TextButton acctBtn;
+#endif
     };
 
     static juce::File dataFile(const char* name) { auto d = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("PEDALBOARD"); d.createDirectory(); return d.getChildFile(name); }
