@@ -49,6 +49,25 @@ public:
         set([&](View& x) { x.phase = Phase::WaitingPayment; x.waitingSlug = slug; x.message = "Finish the payment in your browser. PEDAL BOARD unlocks the effect by itself."; });
         queue([this, slug] { waitPurchase(slug); });
     }
+    // TIMBRES NA CONTA: cada preset salvo vai tambem para a conta (so se estiver conectado); "restaurar" baixa os que faltam neste computador.
+    void uploadTone(const juce::String& name, const juce::String& state, int effects) {
+        const auto t = token; if (t.isEmpty()) return;
+        queue([this, name, state, effects, t] { auto* o = new juce::DynamicObject(); o->setProperty("name", name); o->setProperty("state", state); o->setProperty("effects", effects);
+            http("PUT", "/api/app/tones", juce::JSON::toString(juce::var(o)), t); });
+    }
+    // done(ok, adicionados): chamado no thread de mensagens. exists(nome) e saveLocal(nome, xml) rodam no thread da rede.
+    void restoreTones(std::function<bool(const juce::String&)> exists, std::function<bool(const juce::String&, const juce::String&)> saveLocal, std::function<void(bool, int)> done) {
+        const auto t = token;
+        queue([this, t, exists, saveLocal, done] {
+            int added = 0; bool ok = false;
+            if (t.isNotEmpty()) { const auto r = http("GET", "/api/app/tones", {}, t); const auto j = juce::JSON::parse(r.body);
+                if (r.status == 200 && (bool) j["ok"]) { ok = true;
+                    if (auto* arr = j["tones"].getArray()) for (auto& it : *arr) { const auto name = it["name"].toString(); if (name.isEmpty() || exists(name)) continue;
+                        const auto d = juce::JSON::parse(http("GET", "/api/app/tones/" + juce::String((juce::int64) (juce::int64) it["id"]), {}, t).body);
+                        if ((bool) d["ok"] && saveLocal(name, d["tone"]["state"].toString())) ++added; } } }
+            juce::MessageManager::callAsync([done, ok, added] { if (done) done(ok, added); }); });
+    }
+    bool signedIn() const { return view().signedIn; }
     void cancelWaiting() { cancel = true; set([](View& x) { x.phase = Phase::Idle; x.message.clear(); x.linkCode.clear(); }); }
     void signOut() { const auto t = token; queue([this, t] { http("POST", "/api/app/logout", "{}", t); }); token.clear(); set([](View& x) { x.signedIn = false; x.email.clear(); x.own.clear(); x.message = "Signed out on this computer."; }); save(); }
 
@@ -112,9 +131,9 @@ private:
 
     struct Resp { int status = 0; juce::String body; };
     Resp http(const juce::String& method, const juce::String& path, const juce::String& body, const juce::String& bearer) {
-        int code = 0; juce::URL url(juce::String(PB_STORE_URL) + path); if (method == "POST") url = url.withPOSTData(body.isEmpty() ? juce::String("{}") : body);
+        int code = 0; juce::URL url(juce::String(PB_STORE_URL) + path); if (method == "POST" || method == "PUT") url = url.withPOSTData(body.isEmpty() ? juce::String("{}") : body);
         juce::String hdr = "Content-Type: application/json\r\nAccept: application/json\r\n"; if (bearer.isNotEmpty()) hdr << "Authorization: Bearer " << bearer << "\r\n";
-        auto opts = juce::URL::InputStreamOptions(method == "POST" ? juce::URL::ParameterHandling::inPostData : juce::URL::ParameterHandling::inAddress)
+        auto opts = juce::URL::InputStreamOptions(method == "POST" || method == "PUT" ? juce::URL::ParameterHandling::inPostData : juce::URL::ParameterHandling::inAddress)
                         .withExtraHeaders(hdr).withConnectionTimeoutMs(10000).withStatusCode(&code).withHttpRequestCmd(method);
         if (auto in = url.createInputStream(opts)) return { code, in->readEntireStreamAsString() };
         return {};

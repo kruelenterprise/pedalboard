@@ -865,6 +865,11 @@ private:
         h.flash = [this](const juce::String& t, int ms) { flash(t, ms); };
         h.close = [this] { juce::MessageManager::callAsync([this] { closeEditor(); repaint(); }); };
         h.dialogParent = [this]() -> juce::Component* { return this; };
+#if PB_STORE
+        h.signedIn = [this] { return store && store->signedIn(); };
+        h.backup = [this](const juce::String& n, const juce::String& xml, int fx) { if (store) store->uploadTone(n, xml, fx); };
+        h.restore = [this](auto ex, auto sv, auto dn) { if (store) store->restoreTones(std::move(ex), std::move(sv), std::move(dn)); };
+#endif
         editor = std::make_unique<pbui::PresetsPanel>(*presets, std::move(h)); editorBounds = { 400, 290, 824, 600 };
         addAndMakeVisible(*editor); resized(); search.setVisible(false); editor->grabKeyboardFocus(); repaint();
     }

@@ -67,6 +67,9 @@ public:
         std::function<void(const juce::String&, int)> flash;
         std::function<void()> close;                                  // fecha o painel (adiado: nunca destroi o painel dentro dele mesmo)
         std::function<juce::Component*()> dialogParent;
+        std::function<void(const juce::String&, const juce::String&, int)> backup;   // copia o preset salvo para a conta (nome, estado XML, n. de efeitos); vazio na build local
+        std::function<void(std::function<bool(const juce::String&)>, std::function<bool(const juce::String&, const juce::String&)>, std::function<void(bool, int)>)> restore;   // baixa da conta os presets que faltam
+        std::function<bool()> signedIn;
     };
     static juce::String U(const char* s) { return juce::String::fromUTF8(s); }
     static juce::String U(const juce::String& s) { return s; }
@@ -76,6 +79,7 @@ public:
         btn(saveBtn, U(TR("SALVAR A CADEIA ATUAL...")), U(TR("Guarda a cadeia que est\xc3\xa1 na tela (efeitos, ordem, ajustes e liga/desliga) com um nome.")), [this] { askName(); });
         btn(loadBtn, TR("CARREGAR"), U(TR("Troca a cadeia atual pelo preset selecionado. Dois cliques na linha tamb\xc3\xa9m carregam.")), [this] { loadSelected(); });
         btn(delBtn, TR("APAGAR"), U(TR("Apaga o preset selecionado (pede confirma\xc3\xa7\xc3\xa3o).")), [this] { deleteSelected(); });
+        if (hk.restore) btn(restoreBtn, U(TR("RESTAURAR DA CONTA")), U(TR("Baixa da sua conta ED AUDIO os presets que n\xc3\xa3o est\xc3\xa3o neste computador. Todo preset que voc\xc3\xaa salva \xc3\xa9 copiado para a conta automaticamente.")), [this] { restoreNow(); });
         btn(closeBtn, TR("FECHAR"), "", [this] { if (hk.close) hk.close(); });
         list.setModel(this); list.setRowHeight(48); list.setColour(juce::ListBox::backgroundColourId, BrandLook::bg2.darker(0.4f)); addAndMakeVisible(list);
         refresh();
@@ -90,6 +94,7 @@ public:
     }
     void resized() override {
         auto r = getLocalBounds().reduced(24); r.removeFromTop(30 + 62); auto foot = r.removeFromBottom(40); closeBtn.setBounds(foot.removeFromRight(120)); foot.removeFromRight(10);
+        if (hk.restore) { restoreBtn.setBounds(foot.removeFromLeft(220)); }
         delBtn.setBounds(foot.removeFromRight(130)); foot.removeFromRight(10); loadBtn.setBounds(foot.removeFromRight(150)); r.removeFromBottom(10);
         saveBtn.setBounds(r.removeFromTop(36).removeFromLeft(320)); r.removeFromTop(10); list.setBounds(r);
     }
@@ -117,6 +122,14 @@ private:
         if (hk.flash) hk.flash(U(TR("PRESET \"")) + p.name.toUpperCase() + U(TR("\" CARREGADO")), 3000);
         if (hk.close) hk.close();
     }
+    void restoreNow() {
+        if (!hk.signedIn || !hk.signedIn()) { if (hk.flash) hk.flash(U(TR("ENTRE NA SUA CONTA ED AUDIO EM SETUP PARA RESTAURAR")), 5000); return; }
+        if (hk.flash) hk.flash(U(TR("BUSCANDO SEUS PRESETS NA CONTA...")), 3000);
+        juce::Component::SafePointer<PresetsPanel> me(this); auto* st = &store; auto fl = hk.flash;
+        hk.restore([st](const juce::String& n) { return st->exists(n); },
+                   [st](const juce::String& n, const juce::String& xml) { auto x = juce::parseXML(xml); return x && st->save(n, *x); },
+                   [me, fl](bool ok, int added) { if (fl) fl(ok ? (added ? juce::String(added) + PresetsPanel::U(TR(" PRESET(S) RESTAURADO(S) DA CONTA")) : PresetsPanel::U(TR("TUDO J\xc3\x81 EST\xc3\x81 NESTE COMPUTADOR"))) : PresetsPanel::U(TR("N\xc3\x83O FOI POSS\xc3\x8d" "VEL FALAR COM A CONTA")), 4000); if (me != nullptr) me->refresh(); });
+    }
     void deleteSelected() {
         if (selected < 0 || selected >= (int) rows.size()) return; const auto p = rows[(size_t) selected];
         auto* aw = new juce::AlertWindow(U(TR("Apagar preset?")), U(TR("O preset \"")) + p.name + U(TR("\" ser\xc3\xa1 apagado. Isso n\xc3\xa3o pode ser desfeito.")), juce::MessageBoxIconType::WarningIcon, hk.dialogParent ? hk.dialogParent() : nullptr);
@@ -135,7 +148,8 @@ private:
     void saveAs(const juce::String& nome) {
         if (nome.isEmpty()) { if (hk.flash) hk.flash(U(TR("D\xc3\x8a UM NOME AO PRESET")), 3000); return; }
         auto go = [this](juce::String name) {
-            auto st = hk.current ? hk.current() : nullptr; if (!st || !store.save(name, *st)) { if (hk.flash) hk.flash(U(TR("N\xc3\x83O FOI POSS\xc3\x8d" "VEL SALVAR O PRESET")), 4000); return; }
+            auto st = hk.current ? hk.current() : nullptr; if (st && hk.backup && store.save(name, *st)) { int n = 0; for (auto* e : st->getChildWithTagNameIterator("PEDAL")) { (void) e; ++n; } hk.backup(name, st->toString(), n); }
+            else if (!st || !store.save(name, *st)) { if (hk.flash) hk.flash(U(TR("N\xc3\x83O FOI POSS\xc3\x8d" "VEL SALVAR O PRESET")), 4000); return; }
             refresh(); for (int i = 0; i < (int) rows.size(); ++i) if (rows[(size_t) i].file == store.fileFor(name)) { selected = i; list.selectRow(i); }
             updateButtons(); if (hk.flash) hk.flash(U(TR("PRESET \"")) + name.toUpperCase() + U(TR("\" SALVO")), 3000); };
         if (!store.exists(nome)) { go(nome); return; }
@@ -146,7 +160,7 @@ private:
     }
 
     PresetStore& store; Hooks hk; std::vector<PresetInfo> rows; int selected = -1;
-    juce::ListBox list; juce::TextButton saveBtn, loadBtn, delBtn, closeBtn;
+    juce::ListBox list; juce::TextButton saveBtn, loadBtn, delBtn, closeBtn, restoreBtn;
 };
 
 } // namespace pbui
