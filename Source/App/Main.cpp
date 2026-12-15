@@ -4,7 +4,7 @@
 class PedalBoardApp : public juce::JUCEApplication {
 public:
     const juce::String getApplicationName() override { return "ED Pedal Board"; }
-    const juce::String getApplicationVersion() override { return "0.5.0"; }
+    const juce::String getApplicationVersion() override { return "0.5.1"; }
     void initialise(const juce::String& args) override {
         if (args.startsWith("--selftest-snap")) { auto c = std::make_unique<MainComponent>(); std::printf("SNAP %s\n", c->snapSelfTest().toRawUTF8()); std::fflush(stdout); c = nullptr; quit(); return; }
         if (args.startsWith("--selftest-timbre")) { auto c = std::make_unique<MainComponent>(); const auto r = args.contains("save") ? c->timbreSelfTestSave() : c->timbreSelfTestLoad(); std::printf("TIMBRE %s\n", r.toRawUTF8()); std::fflush(stdout); c = nullptr; quit(); return; }
