@@ -784,7 +784,9 @@ private:
         m.showMenuAsync(juce::PopupMenu::Options(), [this, slot](int id) { if (id == 1) openEditor(slot); else if (id == 2) toggleBypass(slot); else if (id == 3) { board.swapSlots(slot, slot - 1); repaint(); } else if (id == 4) { board.swapSlots(slot, slot + 1); repaint(); } else if (id == 5) removeSlot(slot); });
     }
     void openEditor(int slot) {
-        auto* p = board.pedal(slot); if (!p) return; closeEditor();
+        auto* p = board.pedal(slot); if (!p) return;
+        if (locked(p->id())) { openStore(p->id()); return; }   // travado: nao abre o painel (nem pelo clique no pedal, nem pelo menu Editar); abre a compra
+        closeEditor();
         const juce::String title = juce::String(p->name()) + TR("  -  SLOT ") + juce::String(slot + 1);
         auto closer = [this] { juce::MessageManager::callAsync([this] { closeEditor(); }); };
 #if PB_BUILTIN_EFFECTS
