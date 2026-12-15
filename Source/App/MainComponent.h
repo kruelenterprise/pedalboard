@@ -472,8 +472,9 @@ private:
                 g.setFont(juce::FontOptions(16.f));
                 drawBadge(g, y, cat, 246.f);
             }
-            if (sel) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, y - 19, 268, 38), 9.f, 2.f); }   // contorno laranja solido, igual para todas as categorias
         }
+        // contorno laranja solido, igual para todas as categorias; desenhado DEPOIS de todas as linhas (o fundo da linha de baixo apagava a borda inferior)
+        for (int i = 0; i < 14; ++i) { const int cat = i == 0 ? -1 : kAlphaCat[i - 1]; if (cat == category) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, pbui::kRowY[i] - 19, 268, 38), 9.f, 2.f); } }
     }
     static void drawGridIcon(juce::Graphics& g, float cx, float cy) { g.setColour(pbui::text); for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) g.drawRoundedRectangle(cx - 13 + (float) a * 15, cy - 13 + (float) b * 15, 11, 11, 2.f, 1.8f); }
 
