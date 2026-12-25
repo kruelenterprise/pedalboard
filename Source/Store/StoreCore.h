@@ -20,7 +20,7 @@ inline std::string storeSlug(const std::string& effectId) {
     static const std::map<std::string, std::string> m = {
         { "sustain", "sustain" }, { "valoria", "valoria" }, { "equalizer", "morph-eq" }, { "gate", "precision-gate" },
         { "valve", "valve-architect" }, { "bass", "valve-architect-bass" }, { "vocal", "valve-architect-vocal" },
-        { "prism", "chorus" }, { "aether", "aether" }, { "chronos", "chronos" }, { "vsd", "valve-solo-distortion" } };
+        { "prism", "chorus" }, { "aether", "aether" }, { "chronos", "chronos" }, { "vsd", "valve-solo-distortion" }, { "aurelio", "aurelio-louzada-distortion" } };
     const auto it = m.find(effectId); return it == m.end() ? std::string() : it->second;
 }
 
