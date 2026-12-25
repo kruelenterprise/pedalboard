@@ -978,7 +978,8 @@ private:
             saveBtn.setButtonText(TR("SALVAR PREFERENCIAS")); saveBtn.onClick = [this] { owner.flash(owner.savePrefs() ? TR("PREFERENCIAS SALVAS (ficam para a proxima vez)") : TR("NAO FOI POSSIVEL SALVAR AS PREFERENCIAS"), 4000); }; addAndMakeVisible(saveBtn);
         }
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff101213)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
-            g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.1f)); g.drawText(TR("SETUP  -  AUDIO E MIDI"), 20, 14, 600, 36, juce::Justification::centredLeft); }
+            g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.1f)); g.drawText(TR("SETUP  -  AUDIO E MIDI"), 20, 10, 600, 30, juce::Justification::centredLeft);
+            g.setColour(pbui::dim); g.setFont(juce::FontOptions(14.f)); g.drawText(juce::String("PEDAL BOARD v") + pb::kProductVersions[0].version + "   -   " + TR("versoes de todos os produtos: botao VERSOES"), 20, 38, 600, 20, juce::Justification::centredLeft); }
         void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); top.removeFromRight(10); saveBtn.setBounds(top.removeFromRight(210)); top.removeFromRight(10); verBtn.setBounds(top.removeFromRight(120)); top.removeFromRight(10); lang.setBounds(top.removeFromRight(170)); r.removeFromTop(8);
             auto row = r.removeFromTop(34); chan.setBounds(row.removeFromLeft(380)); row.removeFromLeft(20); gl.setBounds(row.removeFromLeft(140)); gain.setBounds(row.removeFromLeft(320)); r.removeFromTop(12);
 #if PB_STORE

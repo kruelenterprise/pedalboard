@@ -374,4 +374,5 @@ inline const TrRow kTrRows[] = {
     { "EFEITOS NOVOS NA LOJA: ", "NEW EFFECTS IN THE STORE: ", "EFECTOS NUEVOS EN LA TIENDA: " },
     { "  (veja EFFECTS LIBRARY)", "  (see EFFECTS LIBRARY)", "  (mira EFFECTS LIBRARY)" },
     { "VERSOES", "VERSIONS", "VERSIONES" },
+    { "versoes de todos os produtos: botao VERSOES", "all product versions: VERSIONS button", "versiones de todos los productos: bot\xc3\xb3n VERSIONES" },
 };
