@@ -1,16 +1,17 @@
 #pragma once
-// Adaptador do AURELIO LOUZADA DISTORTION (Signature Series) para a cadeia. O DSP esta copiado em vendor/aurelio/Dsp (origem: Edkruel/edaudio,
-// signature-series/aurelio-louzada/Source/Dsp; ver vendor/aurelio/ORIGEM.md). Entrada automatica mono (AutoMono); saida mono nos dois canais.
+// AURELIO LOUZADA DISTORTION (Signature Series) dentro da cadeia, COM A SKIN do produto: o pedal embrulha o proprio processador do produto
+// (AurelioProcessor, copia em vendor/aurelio) como motor de audio; a interface (AurelioEditor) abre no PEDAL BOARD ligada aos mesmos parametros.
 #include "Pedal.h"
-#include <juce_audio_basics/juce_audio_basics.h>
-#include "aurelio/Dsp/DistortionEngine.h"     // -I vendor
-#include "aurelio/Dsp/AutoMono.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "aurelio/Source/PluginProcessor.h"     // -I vendor
 
 namespace pb {
 
 class AurelioPedal : public Pedal {
 public:
-    AurelioPedal() {
+    static constexpr int kN = 20;
+    static const char* const* ids() { static const char* const a[kN] = { "mode", "input", "gain", "tight", "boostEnable", "boost", "bias", "bass", "middle", "treble", "presence", "depth", "master", "sag", "resonance", "output", "gateThreshold", "gateRelease", "gateAdaptive", "quality" }; return a; }
+    AurelioPedal() : proc(std::make_unique<AurelioProcessor>()) {
         define({
             { "mode", "Mode", 0, 2, 1, Kind::Choice, "CLASSIC|HIGH GAIN|ULTRA GAIN" },
             { "input", "Input", -24, 18, 0, Kind::Continuous, "", "dB" },
@@ -30,32 +31,26 @@ public:
             { "gateadaptive", "Gate Adaptive", 0, 1, 1, Kind::Toggle },
             { "quality", "Quality", 0, 3, 1, Kind::Choice, "LIVE|HD|STUDIO|MASTER" },
         });
+        proc->setPlayConfigDetails(2, 2, 48000.0, 512);
     }
     const char* name() const override { return "AURELIO LOUZADA DISTORTION"; }
     const char* id() const override { return "aurelio"; }
+    AurelioProcessor& processor() noexcept { return *proc; }
 
-    void prepare(double sr, int) override { engine.prepare(sr, 1); autoMono.prepare(sr); latency = engine.latencySamples(); pushParams(); applied = version(); }
+    void prepare(double sr, int maxBlock) override { proc->setPlayConfigDetails(2, 2, sr, std::max(16, maxBlock)); proc->prepareToPlay(sr, std::max(16, maxBlock)); latency = proc->getLatencySamples(); push(); applied = version(); }
     int latencySamples() const noexcept override { return latency; }
     void process(float* l, float* r, int n) noexcept override {
-        if (version() != applied) { pushParams(); applied = version(); }
-        autoMono.process(l, r, n);
-        float* ch[1] = { l }; juce::AudioBuffer<float> mono(ch, 1, n);
-        engine.process(mono, params);
-        std::memcpy(r, l, sizeof(float) * (size_t) n);
-        latency = engine.latencySamples();
+        if (version() != applied) { push(); applied = version(); }
+        float* ch[2] = { l, r }; juce::AudioBuffer<float> buf(ch, 2, n);
+        proc->processBlock(buf, midi);                                     // entrada automatica mono + motor + telemetria (tudo do produto)
+        latency = proc->getLatencySamples();
     }
 
 private:
-    void pushParams() {
-        auto& p = params;
-        p.inputDb = get("input"); p.gain = get("gain"); p.tight = get("tight"); p.boostDb = get("boost"); p.bias = get("bias");
-        p.bass = get("bass"); p.middle = get("middle"); p.treble = get("treble"); p.presence = get("presence"); p.depth = get("depth");
-        p.master = get("master"); p.sag = get("sag"); p.resonance = get("resonance"); p.outputDb = get("output");
-        p.gateThresholdDb = get("gate"); p.gateReleaseMs = get("gaterelease"); p.gateAdaptive = get("gateadaptive") > 0.5f;
-        p.bypass = false; p.boostEnable = get("boostenable") > 0.5f;
-        p.mode = (ald::dsp::Mode) std::clamp((int) get("mode"), 0, 2); p.quality = (ald::dsp::Quality) std::clamp((int) get("quality"), 0, 3);
+    void push() noexcept {   // so atomics: seguro no audio. 
+        for (int i = 0; i < kN; ++i) if (auto* a = proc->apvts.getRawParameterValue(ids()[i])) a->store(get(i), std::memory_order_relaxed);
     }
-    ald::dsp::DistortionEngine engine; ald::dsp::AutoMono autoMono; ald::dsp::EngineParams params; uint32_t applied = 0; int latency = 0;
+    std::unique_ptr<AurelioProcessor> proc; juce::MidiBuffer midi; uint32_t applied = 0; int latency = 0;
 };
 
 } // namespace pb

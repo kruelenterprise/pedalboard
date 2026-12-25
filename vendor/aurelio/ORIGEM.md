@@ -1,8 +1,10 @@
-# vendor/aurelio — DSP do AURELIO LOUZADA DISTORTION
+# vendor/aurelio — AURELIO LOUZADA DISTORTION (DSP + interface com skin)
 
-Copia (somente leitura) de `Source/Dsp` de `signature-series/aurelio-louzada` do repositorio `Edkruel/edaudio`
-(ultimo commit que mexeu nessa pasta: fb6aa97). Esta copia existe porque o repositorio de origem esta em outra conta do GitHub
-e o app precisa compilar so com o acesso da conta kruelenterprise.
+Copia de `signature-series/aurelio-louzada` do repositorio `Edkruel/edaudio` (Source/ e assets/ usados pelo plugin). Existe aqui porque o
+repositorio de origem esta em outra conta do GitHub e o app precisa compilar so com o acesso da conta kruelenterprise.
 
-Nao edite aqui: mude na origem e copie de novo (`cp -r .../aurelio-louzada/Source/Dsp vendor/aurelio/Dsp`).
-Quando o produto ganhar repositorio proprio em kruelenterprise, troque esta pasta por um submodulo.
+Alteracoes feitas na copia (so estas; refaca ao sincronizar, ver `scripts/sync-aurelio.sh`):
+1. `Source/PluginEditor.cpp`: `#include <BinaryData.h>` e `BinaryData::` viram `<AldData.h>` e `AldData::` (o PEDAL BOARD ja tem um BinaryData proprio).
+2. `Source/PluginProcessor.cpp`: removida a funcao `createPluginFilter()` (so o plugin precisa dela).
+
+Nao edite o resto aqui: mude na origem e sincronize. Quando o produto tiver repositorio proprio em kruelenterprise, troque por submodulo.

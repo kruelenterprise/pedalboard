@@ -81,7 +81,7 @@ public:
             if (fa <= 0.0005 && fb >= 0.9995) { rc->setLoopAB(0, 0); continue; }
             uint64_t a = t.start() + (uint64_t) std::llround(fa * len), b = t.start() + (uint64_t) std::llround(fb * len); b = std::min<uint64_t>(b, t.end()); a = std::max<uint64_t>(a, t.start()); rc->setLoopAB(a, b); } }
     bool markerHit(juce::Point<float> p, const juce::MouseEvent& e) {
-        if (board.recording() || !board.recorderReady() || !board.active().hasTake() || !kRecBar.expanded(10.f, 8.f).contains(p)) return false;
+        if (board.recording() || !board.recorderReady() || !board.active().hasTake() || !board.active().loopEnabled() || !kRecBar.expanded(10.f, 8.f).contains(p)) return false;
         const auto f = loopFractions(); const float da = std::abs(p.x - markerX(f.a)), db = std::abs(p.x - markerX(f.b)); if (std::min(da, db) > 10.f) return false;
         const int which = da < db ? 0 : (db < da ? 1 : (p.x < markerX(f.a) ? 0 : 1));
         if (e.getNumberOfClicks() >= 2) { commitLoop(which == 0 ? 0.0 : f.a, which == 1 ? 1.0 : f.b); hk.flash(which == 0 ? TR("MARCADOR A: voltou ao in\xc3\xad" "cio do take") : TR("MARCADOR B: voltou ao fim do take"), 1800); hk.repaint(); return true; }
@@ -120,7 +120,7 @@ public:
         for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) return tb[i];
         if (kRecVol.contains(p)) return TR("VOLUME DE SA\xc3\x8d" "DA DO GRAVADOR: s\xc3\xb3 do take que est\xc3\xa1 tocando (o som ao vivo continua pelo INPUT/OUTPUT). Todo apagado = MUDO; todo aceso = +12 dB; 0 dB fica a 83 %. Arraste para cima/baixo; duplo clique volta a 0 dB. Acima de 0 dB o pico pode cortar.");
         if (R(440.f, 126.f, 288.f, 22.f).contains(p)) return TR("Clique aqui para alternar: COMO GRAVADO (toca o take do jeito que foi gravado: em bypass, toca bypass) ou DRY PELA CADEIA (reamp: o take entra na cadeia e recebe os efeitos atuais).");
-        if (kRecBar.expanded(10.f, 8.f).contains(p)) { auto* self = const_cast<Strip*>(this); const auto f = self->loopFractions(); if (std::min(std::abs(p.x - markerX(f.a)), std::abs(p.x - markerX(f.b))) <= 10.f) return TR("Marcador do loop: arraste A (in\xc3\xad" "cio) ou B (fim) para escolher o trecho que repete. Duplo clique volta ao in\xc3\xad" "cio/fim do take."); }
+        if (board.active().loopEnabled() && kRecBar.expanded(10.f, 8.f).contains(p)) { auto* self = const_cast<Strip*>(this); const auto f = self->loopFractions(); if (std::min(std::abs(p.x - markerX(f.a)), std::abs(p.x - markerX(f.b))) <= 10.f) return TR("Marcador do loop: arraste A (in\xc3\xad" "cio) ou B (fim) para escolher o trecho que repete. Duplo clique volta ao in\xc3\xad" "cio/fim do take."); }
         if (kRecBar.contains(p)) return TR("Posi\xc3\xa7\xc3\xa3o no take. Arraste para avan\xc3\xa7" "ar ou voltar.");
         if (kRecDownload.contains(p)) return TR("BAIXAR: salva o take selecionado (WAV 24 bits, com a cadeia/WET) direto na pasta Downloads. Para escolher outra pasta ou baixar o DRY, use o painel de takes (pasta).");
         if (kRecFolder.contains(p)) return TR("Takes: abre o painel para escolher, ouvir, importar WAV, exportar DRY/WET, modo de reprodu\xc3\xa7\xc3\xa3o e apagar.");
@@ -190,11 +190,11 @@ private:
           g.setColour(pbui::text); g.setFont(juce::FontOptions(11.f)); g.drawText(db <= -60.f ? juce::String("MUTE") : (db > 0.05f ? "+" : "") + juce::String(db, 1), R(kRecVol.getX() - 2.f, kRecVol.getBottom() - 12.f, kRecVol.getWidth() + 4.f, 12.f), juce::Justification::centred); }
         const double fr = takeFraction(); hk.cover(g, kRecBar); g.setColour(juce::Colour(0xff4a4d50)); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth(), 3.f, 1.5f);
         g.setColour(pbui::orange); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth() * (float) fr, 3.f, 1.5f); g.setColour(juce::Colour(0xfff3ece0)); g.fillEllipse(kRecBar.getX() + kRecBar.getWidth() * (float) fr - 6.f, kRecBar.getCentreY() - 6.f, 12.f, 12.f);
-        if (board.recorderReady() && !rec && ar.hasTake()) {   // marcadores do loop A / B
+        if (board.recorderReady() && !rec && ar.hasTake() && ar.loopEnabled()) {   // marcadores do loop A / B: so aparecem com o LOOP ligado
             auto f = loopFractions(); if (markerDrag >= 0) { f.a = dragA; f.b = dragB; f.set = true; } const float xa = markerX(f.a), xb = markerX(f.b), cy = kRecBar.getCentreY();
-            if (f.set) { g.setColour(pbui::orange.withAlpha(0.55f)); g.fillRoundedRectangle(xa, cy - 2.5f, std::max(1.f, xb - xa), 5.f, 2.f); }
-            for (int k = 0; k < 2; ++k) { const float x = k == 0 ? xa : xb; const auto col = f.set ? pbui::orange : juce::Colour(0xff8a8d91);
-                g.setColour(juce::Colour(0xff0c0d0f)); g.fillRoundedRectangle(x - 3.5f, kRecBar.getY() - 1.f, 7.f, kRecBar.getHeight() + 2.f, 2.f); g.setColour(col); g.fillRoundedRectangle(x - 2.f, kRecBar.getY(), 4.f, kRecBar.getHeight(), 1.5f);
+            if (f.set) { const auto band = R(xa, cy - 7.f, std::max(2.f, xb - xa), 14.f); g.setColour(pbui::orange.withAlpha(0.20f)); g.fillRoundedRectangle(band, 3.f); g.setColour(pbui::orange.withAlpha(0.65f)); g.drawRoundedRectangle(band, 3.f, 1.2f); }   // faixa so ENTRE A e B
+            for (int k = 0; k < 2; ++k) { const float x = k == 0 ? xa : xb; const auto col = f.set ? pbui::orange : juce::Colour(0xffb9bcc0);
+                g.setColour(juce::Colour(0xff0c0d0f)); g.fillRoundedRectangle(x - 3.f, cy - 9.f, 6.f, 18.f, 2.f); g.setColour(col); g.fillRoundedRectangle(x - 1.6f, cy - 8.f, 3.2f, 16.f, 1.4f);
                 g.setFont(juce::FontOptions(10.5f, juce::Font::bold)); g.drawText(k == 0 ? "A" : "B", R(x - 8.f, kRecBar.getBottom() + 1.f, 16.f, 11.f), juce::Justification::centred); } }
         auto mark = [&](int i, bool on) { if (!on) return; g.setColour(pbui::orange.withAlpha(0.22f)); g.fillRoundedRectangle(kRecBtn[i], 8.f); g.setColour(pbui::orange); g.drawRoundedRectangle(kRecBtn[i].reduced(1.f), 8.f, 2.4f); };
         mark(0, rec); mark(1, st == prismrec::State::Play); mark(2, st == prismrec::State::Paused); mark(4, ar.loopEnabled());

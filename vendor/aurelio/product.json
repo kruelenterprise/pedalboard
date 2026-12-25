@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "aurelio-louzada-distortion",
+  "name": "AURELIO LOUZADA DISTORTION",
+  "series": "Signature Series",
+  "tagline": "High-gain valve distortion with PureSilence noise control.",
+  "type": "plugin",
+  "version": "0.0.1",
+  "status": "specification",
+  "repo": "Edkruel/edaudio",
+  "platforms": [
+    "macos",
+    "windows"
+  ],
+  "formats": [
+    "vst3",
+    "au",
+    "standalone"
+  ],
+  "requirements": {
+    "macos": "Universal Binary (ARM64 + x86_64)",
+    "windows": "x86_64 (VST3 and Standalone)"
+  },
+  "commercial": {
+    "artist": "Aurelio Louzada",
+    "note": "Commercial use of the artist's signature must be authorized before any sale."
+  },
+  "features": [
+    "Modes: Classic, High Gain, Ultra Gain",
+    "PureSilence adaptive noise expander",
+    "Quality modes with 2x to 16x oversampling",
+    "10 factory presets, A/B and user presets"
+  ]
+}

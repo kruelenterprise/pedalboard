@@ -69,9 +69,9 @@ echo "Arquiteturas: $(lipo -archs "$APP/Contents/MacOS/ED Pedal Board" 2>/dev/nu
 
 FILE="ED-Pedal-Board-$VERSION-macOS.zip"
 rm -rf build-loja/stage "build-loja/$FILE"; mkdir -p build-loja/stage
-ditto "$APP" "build-loja/stage/ED Pedal Board.app"   # sem versao no nome (decisao do dono, 15/12)
-codesign --force --deep -s - "build-loja/stage/ED Pedal Board.app" >/dev/null 2>&1 || true
-ditto -c -k --sequesterRsrc --keepParent "build-loja/stage/ED Pedal Board.app" "build-loja/$FILE" || erro "nao consegui compactar."
+ditto "$APP" "build-loja/stage/ED Pedal Board $VERSION.app"   # versao no nome (decisao do dono, 25/12; antes era sem versao)
+codesign --force --deep -s - "build-loja/stage/ED Pedal Board $VERSION.app" >/dev/null 2>&1 || true
+ditto -c -k --sequesterRsrc --keepParent "build-loja/stage/ED Pedal Board $VERSION.app" "build-loja/$FILE" || erro "nao consegui compactar."
 ls -lh "build-loja/$FILE"
 
 echo; echo "--- Enviando para a loja (release em teste): versao $VERSION, edicao $EDNAME, codigo $COMMIT ---"

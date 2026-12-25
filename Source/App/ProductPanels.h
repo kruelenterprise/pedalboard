@@ -15,6 +15,10 @@
 #include "Board/AetherPedal.h"
 #include "Board/ChronosPedal.h"
 #include "Board/Board.h"
+#include "Board/ValveSoloPedal.h"
+#include "Board/AurelioPedal.h"
+#include "Source/PluginEditor.h"            // VALVE SOLO DISTORTION: interface com a skin do produto (-I external/signature-series/valve-solo-distortion)
+#include "aurelio/Source/PluginEditor.h"   // AURELIO LOUZADA DISTORTION: interface com a skin do produto (-I vendor)
 #include "../../external/delay/Source/Chronos/Bridge.h"
 #include "../../external/delay/Source/ChronosApp/Root.h"   // CHRONOS DELAY: interface propria (repositorio delay, sem copia)
 #include "EQ/EqEngine.h"          // MORPH EQ: nucleo, estado e pecas de interface entram antes, fora de namespace
@@ -296,6 +300,32 @@ private:
     };
     void timerCallback() override { bridge->poll(); rec.pollTail(); }
     pb::ChronosPedal& pedal; BoardRec rec; std::function<bool()> isByp; std::function<void()> doToggle; juce::File dir; std::unique_ptr<chronos::Session> sess; std::unique_ptr<chronos::PedalBridge<pb::ChronosPedal>> bridge; std::unique_ptr<chronosui::ChronosPanel> panel;
+};
+
+
+// ---- SIGNATURE SERIES (VALVE SOLO / AURELIO): a MESMA interface com skin do produto, ligada ao processador que o proprio pedal contem ----
+// O pedal copia os parametros do pedal -> processador (audio); este painel copia nos dois sentidos: o que o usuario mexe na interface vai
+// para o pedal (estado salvo, snapshots) e o que muda no pedal (snapshot, preset) vai para a interface.
+class ProcessorHost : public juce::Component, private juce::Timer {
+public:
+    ProcessorHost(pb::Pedal& p, juce::AudioProcessor& proc, const char* const* apvtsIds, int nIds, juce::AudioProcessorValueTreeState& state, std::function<void(std::vector<float>&)> extra = {})
+        : pedal(p), vts(state), ids(apvtsIds), n(nIds), last((size_t) nIds, 0.f) {
+        (void) extra;
+        for (int i = 0; i < n; ++i) { if (auto* a = vts.getRawParameterValue(ids[i])) { a->store(pedal.get(i)); setNorm(i, pedal.get(i)); last[(size_t) i] = pedal.get(i); } }
+        ed.reset(proc.createEditor()); ed->setResizable(false, false); addAndMakeVisible(*ed); startTimerHz(20);
+    }
+    ~ProcessorHost() override { stopTimer(); ed.reset(); }
+    void resized() override { if (ed) ed->setBounds(getLocalBounds()); }
+private:
+    void setNorm(int i, float v) { if (auto* pr = vts.getParameter(ids[i])) pr->setValueNotifyingHost(pr->convertTo0to1(v)); }
+    void timerCallback() override {
+        for (int i = 0; i < n; ++i) {
+            auto* a = vts.getRawParameterValue(ids[i]); if (!a) continue; const float av = a->load(), pv = pedal.get(i);
+            if (std::fabs(av - last[(size_t) i]) > 1e-4f) { if (std::fabs(av - pv) > 1e-4f) pedal.set(i, av); last[(size_t) i] = av; }        // o usuario mexeu na interface
+            else if (std::fabs(pv - av) > 1e-4f) { setNorm(i, pv); last[(size_t) i] = pv; }                                                     // o pedal mudou (snapshot/estado)
+        }
+    }
+    pb::Pedal& pedal; juce::AudioProcessorValueTreeState& vts; const char* const* ids; int n; std::vector<float> last; std::unique_ptr<juce::AudioProcessorEditor> ed;
 };
 
 } // namespace pbpanel

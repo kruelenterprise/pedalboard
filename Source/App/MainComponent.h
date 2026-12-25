@@ -1,4 +1,5 @@
 #pragma once
+#include "ProductVersions.h"
 #include "I18n.h"
 // PEDAL BOARD - janela "ED AUDIO ": pagina PEDALBOARD (cadeia de 6 slots, snapshots) e pagina EFFECTS LIBRARY.
 // Abordagem (igual ao SUSTAIN): a imagem da interface e o fundo; o que muda (contagens, pedais nos slots, snapshots, CPU,
@@ -434,6 +435,7 @@ private:
         icons.clear(); builtinArt.clear();
         auto def = [this](const char* id, const void* d, int n) { auto im = juce::ImageCache::getFromMemory(d, n); if (im.isValid()) { icons[id] = im; builtinArt.insert(id); } };   // arte oficial embutida (substituivel por icons/<id>.png)
 #if PB_BUILTIN_EFFECTS
+        def("vsd", BinaryData::Card_valvesolo_png, BinaryData::Card_valvesolo_pngSize); def("aurelio", BinaryData::Card_aurelio_png, BinaryData::Card_aurelio_pngSize);
         def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize); def("valve", BinaryData::Card_valve_png, BinaryData::Card_valve_pngSize); def("bass", BinaryData::Card_bass_png, BinaryData::Card_bass_pngSize); def("vocal", BinaryData::Card_vocal_png, BinaryData::Card_vocal_pngSize); def("prism", BinaryData::Card_prism_png, BinaryData::Card_prism_pngSize); def("aether", BinaryData::Card_aether_png, BinaryData::Card_aether_pngSize); def("chronos", BinaryData::Card_chronos_png, BinaryData::Card_chronos_pngSize);
 #endif
         const auto dir = dataFile("x").getParentDirectory().getChildFile("icons"); dir.createDirectory();
@@ -826,6 +828,12 @@ private:
         } else if (auto* chp = dynamic_cast<pb::ChronosPedal*>(p)) {   // interface propria do CHRONOS DELAY
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ChronosHost>(*chp, board, [p] { return p->bypass.load(); }, [this, p] { p->bypass.store(!p->bypass.load()); repaint(); }, dataFile("chronos")), 1672.0 / 941.0, closer);
             editorBounds = { 16, 112, 1592, 840 };
+        } else if (auto* vsp = dynamic_cast<pb::ValveSoloPedal*>(p)) {   // interface propria (skin) do VALVE SOLO DISTORTION
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ProcessorHost>(*vsp, vsp->processor(), pb::ValveSoloPedal::ids(), pb::ValveSoloPedal::kN, vsp->processor().apvts), 3.0 / 2.0, closer);
+            editorBounds = { 200, 112, 1224, 840 };
+        } else if (auto* alp = dynamic_cast<pb::AurelioPedal*>(p)) {   // interface propria (skin) do AURELIO LOUZADA DISTORTION
+            editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::ProcessorHost>(*alp, alp->processor(), pb::AurelioPedal::ids(), pb::AurelioPedal::kN, alp->processor().apvts), 16.0 / 9.0, closer);
+            editorBounds = { 16, 112, 1592, 840 };
         } else if (auto* sp = dynamic_cast<pb::SustainPedal*>(p)) {   // interface propria do SUSTAIN
             editor = std::make_unique<NativeFrame>(*p, title, std::make_unique<pbpanel::SustainHost>(*sp), 1672.0 / 941.0, closer);
             editorBounds = { 16, 112, 1592, 840 };
@@ -964,16 +972,19 @@ private:
             acctBtn.onClick = [this] { if (!owner.store) return; if (owner.store->view().signedIn) owner.store->signOut(); else owner.store->signIn(); };
             refreshAccount();
 #endif
+            verBtn.setButtonText(TR("VERSOES")); verBtn.setClickingTogglesState(true); verBtn.onClick = [this] { const bool on = verBtn.getToggleState(); vers.setVisible(on); for (juce::Component* c : { (juce::Component*) &selector, (juce::Component*) &chan, (juce::Component*) &gain, (juce::Component*) &gl }) c->setVisible(!on); }; addAndMakeVisible(verBtn);
+            vers.setMultiLine(true, false); vers.setReadOnly(true); vers.setCaretVisible(false); vers.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff0b0c0d)); vers.setColour(juce::TextEditor::textColourId, pbui::text); vers.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack); vers.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 18.f, juce::Font::plain));
+            { juce::String t; for (auto& pv : pb::kProductVersions) t << juce::String(pv.name).paddedRight(' ', 34) << "v" << pv.version << "\n"; vers.setText(t, false); } vers.setVisible(false); addChildComponent(vers);
             saveBtn.setButtonText(TR("SALVAR PREFERENCIAS")); saveBtn.onClick = [this] { owner.flash(owner.savePrefs() ? TR("PREFERENCIAS SALVAS (ficam para a proxima vez)") : TR("NAO FOI POSSIVEL SALVAR AS PREFERENCIAS"), 4000); }; addAndMakeVisible(saveBtn);
         }
         void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xff101213)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12.f); g.setColour(pbui::accent.withAlpha(0.7f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 12.f, 2.f);
             g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f).withKerningFactor(0.1f)); g.drawText(TR("SETUP  -  AUDIO E MIDI"), 20, 14, 600, 36, juce::Justification::centredLeft); }
-        void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); top.removeFromRight(10); saveBtn.setBounds(top.removeFromRight(210)); top.removeFromRight(10); lang.setBounds(top.removeFromRight(170)); r.removeFromTop(8);
+        void resized() override { auto r = getLocalBounds().reduced(20); auto top = r.removeFromTop(40); close.setBounds(top.removeFromRight(100)); top.removeFromRight(10); saveBtn.setBounds(top.removeFromRight(210)); top.removeFromRight(10); verBtn.setBounds(top.removeFromRight(120)); top.removeFromRight(10); lang.setBounds(top.removeFromRight(170)); r.removeFromTop(8);
             auto row = r.removeFromTop(34); chan.setBounds(row.removeFromLeft(380)); row.removeFromLeft(20); gl.setBounds(row.removeFromLeft(140)); gain.setBounds(row.removeFromLeft(320)); r.removeFromTop(12);
 #if PB_STORE
             { auto a = r.removeFromTop(34); acctBtn.setBounds(a.removeFromRight(140)); a.removeFromRight(10); acct.setBounds(a); r.removeFromTop(12); }
 #endif
-            selector.setBounds(r); }
+            selector.setBounds(r); vers.setBounds(r.withTop(top.getBottom() + 8)); }
 #if PB_STORE
         // Mostra quem esta conectado a conta ED AUDIO (e-mail) e permite entrar/sair.
         void refreshAccount() {
@@ -983,7 +994,7 @@ private:
         }
 #endif
     private:
-        MainComponent& owner; juce::AudioDeviceSelectorComponent selector; juce::ComboBox chan, lang; juce::Slider gain; juce::Label gl; juce::TextButton close, saveBtn;
+        MainComponent& owner; juce::AudioDeviceSelectorComponent selector; juce::ComboBox chan, lang; juce::Slider gain; juce::Label gl; juce::TextButton close, saveBtn, verBtn; juce::TextEditor vers;
 #if PB_STORE
         juce::Label acct; juce::TextButton acctBtn;
 #endif
