@@ -359,7 +359,7 @@ inline const TrRow kTrRows[] = {
     { "Suas compras ficam na sua conta: valem em todas as atualizacoes e reinstalacoes.", "Your purchases stay in your account: valid for all updates and reinstalls.", "Tus compras quedan en tu cuenta: valen para todas las actualizaciones y reinstalaciones." },
     { "Nova versao do PEDAL BOARD: ", "New PEDAL BOARD version: ", "Nueva versi\xc3\xb3n del PEDAL BOARD: " },
     { " (efeitos novos). Baixe na loja.", " (new effects). Download it from the store.", " (efectos nuevos). Desc\xc3\xa1rgala en la tienda." },
-    { "Confira se o navegador mostra este codigo:", "Check that the browser shows this code:", "Comprueba que el navegador muestre este c\xc3\xb3digo:" },
+    { "Confira se o navegador mostra este codigo:", "Check that the browser shows this code:", "Comprueba que el navegador muestre este c\xc3\xb3" "digo:" },
     { "RESTAURAR DA CONTA", "RESTORE FROM ACCOUNT", "RESTAURAR DE LA CUENTA" },
     { "ENTRE NA SUA CONTA ED AUDIO EM SETUP PARA RESTAURAR", "SIGN IN TO YOUR ED AUDIO ACCOUNT IN SETUP TO RESTORE", "INICIA SESI\xc3\x93N EN TU CUENTA ED AUDIO EN SETUP PARA RESTAURAR" },
     { "BUSCANDO SEUS PRESETS NA CONTA...", "FETCHING YOUR PRESETS FROM THE ACCOUNT...", "BUSCANDO TUS PRESETS EN LA CUENTA..." },
