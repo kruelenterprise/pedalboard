@@ -101,7 +101,7 @@ inline const TrRow kTrRows[] = {
     { "Agora descreva o timbre e clique ANALISAR E CRIAR.", "Now describe the tone and click ANALYZE AND CREATE.", "Ahora describe el timbre y haz clic en ANALIZAR Y CREAR." },
     { "N\xc3\x83O FOI POSS\xc3\x8dVEL COLOCAR A REFER\xc3\x8aNCIA NO GRAVADOR", "COULD NOT PUT THE REFERENCE IN THE RECORDER", "NO SE PUDO PONER LA REFERENCIA EN EL GRABADOR" },
     { "Ref: ", "Ref: ", "Ref: " },
-    { "REFER\xc3\x8aNCIA NO GRAVADOR: aperte PLAY para ouvir (toca pela sua cadeia)", "REFERENCE IN THE RECORDER: press PLAY to listen (plays through your chain)", "REFERENCIA EN EL GRABADOR: pulsa PLAY para escucharla (suena por tu cadena)" },
+    { "REFER\xc3\x8aNCIA NO GRAVADOR: aperte PLAY para ouvir (toca como est\xc3\xa1, sem a sua cadeia)", "REFERENCE IN THE RECORDER: press PLAY to listen (plays as is, not through your chain)", "REFERENCIA EN EL GRABADOR: pulsa PLAY para escucharla (suena tal cual, sin tu cadena)" },
     { "formato nao suportado (use MP3, WAV, FLAC ou AIFF)", "unsupported format (use MP3, WAV, FLAC or AIFF)", "formato no compatible (usa MP3, WAV, FLAC o AIFF)" },
     { "audio curto demais (menos de 0,5 s)", "audio too short (under 0.5 s)", "audio demasiado corto (menos de 0,5 s)" },
     { "falha ao ler o arquivo", "failed to read the file", "error al leer el archivo" },

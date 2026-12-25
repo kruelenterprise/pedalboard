@@ -356,9 +356,11 @@ public:
             juce::MessageManager::callAsync([this, a, tmp, nm, ok] { if (!*a) { tmp.deleteFile(); return; }
                 if (!ok) { tmp.deleteFile(); hk.flash(TR("N\xc3\x83O FOI POSS\xc3\x8dVEL COLOCAR A REFER\xc3\x8aNCIA NO GRAVADOR"), 5000); return; }
                 const auto before = ids(board.recDry);
-                if (board.recDry.importWav(tmp.getFullPathName().toStdString(), (TR("Ref: ") + nm).toStdString())) { for (auto& t : board.recDry.takes()) if (!before.count(t.id)) board.recDry.selectTake(t.id);
-                    board.recDry.refreshPeaks(); board.playMode = (int) pb::Board::PlayMode::DryThroughChain;
-                    hk.flash(TR("REFER\xc3\x8aNCIA NO GRAVADOR: aperte PLAY para ouvir (toca pela sua cadeia)"), 6000); }
+                // A musica de referencia NAO passa pela cadeia (a cadeia e do instrumento): entra nos dois gravadores com o mesmo nome e toca "como esta" (WET como gravado).
+                const auto refName = (TR("Ref: ") + nm).toStdString(); const auto refPath = tmp.getFullPathName().toStdString();
+                if (board.recDry.importWav(refPath, refName) && board.recWet.importWav(refPath, refName)) { for (auto& t : board.recDry.takes()) if (!before.count(t.id)) board.recDry.selectTake(t.id);
+                    selectByName(refName); board.recDry.refreshPeaks(); board.recWet.refreshPeaks(); board.playMode = (int) pb::Board::PlayMode::WetAsRecorded;
+                    hk.flash(TR("REFER\xc3\x8aNCIA NO GRAVADOR: aperte PLAY para ouvir (toca como est\xc3\xa1, sem a sua cadeia)"), 6000); }
                 tmp.deleteFile(); hk.repaint(); }); }).detach();
     }
     void setReferenceSync(const juce::File& f) { std::string err; refFile = f; feats = loadAndAnalyse(formats, f, err); if (!feats.valid) refFile = juce::File(); }   // so para a captura de tela de teste

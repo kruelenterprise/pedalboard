@@ -450,7 +450,7 @@ private:
         for (int y = (int) r.getY(); y < (int) r.getBottom(); ++y) { g.setColour(pbui::ink.overlaidWith(im.getPixelAt(srcX, y))); g.fillRect(r.getX(), (float) y - 0.5f, r.getWidth(), 2.f); }
     }
     void paintBakedLabels(juce::Graphics& g) {
-        if (i18n::current() == i18n::PT || editor || setup) return;
+        if (i18n::current() == i18n::PT) return;
         const auto& im = page == 0 ? skinBoard : skinLib;
         if (strip && !strip->isBusy()) {
             patchLabel(g, im, { 1181.f, 199.f, 143.f, 35.f }, 1328);
