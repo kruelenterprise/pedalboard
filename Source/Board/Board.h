@@ -78,7 +78,7 @@ public:
     // ---- gravador da cadeia (DRY = entrada ja com o ganho de entrada; WET = saida final). REC grava os dois; PLAY toca o DRY
     // pela cadeia (reamp: ouve o timbre com o take) ou o WET como foi gravado. Nada de arquivo no callback de audio.
     enum class PlayMode { DryThroughChain = 0, WetAsRecorded };
-    std::atomic<int> playMode{(int) PlayMode::DryThroughChain};
+    std::atomic<int> playMode{(int) PlayMode::WetAsRecorded};          // padrao: toca COMO FOI GRAVADO (take em bypass toca em bypass); REAMP (DRY pela cadeia) so quando o usuario escolhe
     std::atomic<float> recOutDb{0.f};                                     // VOLUME DE SAIDA DO GRAVADOR: so atua enquanto um take toca (-60..+12 dB; -60 ou menos = MUDO)
     prismrec::Recorder recDry, recWet;
     bool prepareRecorder(const juce::String& dir) {

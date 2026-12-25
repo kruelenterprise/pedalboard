@@ -65,17 +65,44 @@ public:
                 if (k == 1 && board.guard.tripped.load()) { board.guard.reset(); hk.flash(TR("SA\xc3\x8d" "DA LIBERADA (prote\xc3\xa7\xc3\xa3o rearmada)"), 2500); }
                 if (e.getNumberOfClicks() >= 2) { setGain(k, 0.f); knobStartDb = 0.f; } return true; } }
         if (kRecVol.contains(p)) { knob = 2; knobStartDb = board.recOutDb.load(); knobStartY = e.getPosition().y; if (e.getNumberOfClicks() >= 2) { board.recOutDb.store(0.f); knobStartDb = 0.f; } return true; }
+        if (markerHit(p, e)) return true;
         if (kRecBar.contains(p)) { if (seekTo(p)) { barDrag = true; return true; } }
         return false;
     }
+    // ---- marcadores A (inicio) e B (fim) do loop: arraste na barra de posicao; duplo clique no marcador volta ao inicio/fim do take
+    struct LoopFr { double a = 0.0, b = 1.0; bool set = false; };
+    LoopFr loopFractions() {
+        auto& ar = board.active(); LoopFr r; if (board.recording() || !ar.hasTake()) return r; const auto t = ar.current(); const double len = (double) t.end() - (double) t.start();
+        if (len > 0 && t.loopB > t.loopA) { r.a = std::clamp(((double) t.loopA - (double) t.start()) / len, 0.0, 1.0); r.b = std::clamp(((double) t.loopB - (double) t.start()) / len, 0.0, 1.0); r.set = true; } return r; }
+    double minGapFraction() { const auto t = board.active().current(); const double len = (double) t.end() - (double) t.start(); return len > 0 ? std::min(0.5, 0.1 * (double) t.sampleRate / len) : 0.0; }   // o loop tem no minimo 0,1 s
+    float markerX(double f) const { return kRecBar.getX() + kRecBar.getWidth() * (float) f; }
+    void commitLoop(double fa, double fb) {
+        for (auto* rc : { &board.recDry, &board.recWet }) { if (!rc->hasTake()) continue; const auto t = rc->current(); const double len = (double) t.end() - (double) t.start();
+            if (fa <= 0.0005 && fb >= 0.9995) { rc->setLoopAB(0, 0); continue; }
+            uint64_t a = t.start() + (uint64_t) std::llround(fa * len), b = t.start() + (uint64_t) std::llround(fb * len); b = std::min<uint64_t>(b, t.end()); a = std::max<uint64_t>(a, t.start()); rc->setLoopAB(a, b); } }
+    bool markerHit(juce::Point<float> p, const juce::MouseEvent& e) {
+        if (board.recording() || !board.recorderReady() || !board.active().hasTake() || !kRecBar.expanded(10.f, 8.f).contains(p)) return false;
+        const auto f = loopFractions(); const float da = std::abs(p.x - markerX(f.a)), db = std::abs(p.x - markerX(f.b)); if (std::min(da, db) > 10.f) return false;
+        const int which = da < db ? 0 : (db < da ? 1 : (p.x < markerX(f.a) ? 0 : 1));
+        if (e.getNumberOfClicks() >= 2) { commitLoop(which == 0 ? 0.0 : f.a, which == 1 ? 1.0 : f.b); hk.flash(which == 0 ? TR("MARCADOR A: voltou ao in\xc3\xad" "cio do take") : TR("MARCADOR B: voltou ao fim do take"), 1800); hk.repaint(); return true; }
+        markerDrag = which; dragA = f.a; dragB = f.b; hk.repaint(); return true; }
+    juce::String clock(double f) { const auto t = board.active().current(); const double sr = std::max(1, t.sampleRate); const double s = f * ((double) t.end() - (double) t.start()) / sr; return juce::String::formatted("%d:%04.1f", (int) (s / 60.0), std::fmod(s, 60.0)); }
     bool drag(const juce::MouseEvent& e, juce::Point<float> p) {
         if (knob == 2) { const float p0 = (knobStartDb + 60.f) / 72.f; const float p = std::clamp(p0 + (float) (knobStartY - e.getPosition().y) * 0.01f, 0.f, 1.f); board.recOutDb.store(p <= 0.005f ? -60.f : std::round((-60.f + 72.f * p) * 2.f) / 2.f); hk.flash(board.recOutDb.load() <= -60.f ? juce::String(TR("VOLUME DO GRAVADOR: MUDO")) : TR("VOLUME DO GRAVADOR ") + juce::String(board.recOutDb.load(), 1) + " dB", 800); hk.repaint(); return true; }
         if (knob >= 0) { setGain(knob, std::round(std::clamp(knobStartDb + (float) (knobStartY - e.getPosition().y) * 0.25f, -24.f, 24.f) * 10.f) / 10.f); hk.flash(juce::String(knob == 0 ? TR("ENTRADA ") : TR("SA\xc3\x8d" "DA ")) + juce::String(knob == 0 ? board.inGainDb.load() : board.outGainDb.load(), 1) + " dB", 800); return true; }
+        if (markerDrag >= 0) { const double fr = std::clamp(((double) p.x - (double) kRecBar.getX()) / (double) kRecBar.getWidth(), 0.0, 1.0), g = minGapFraction();
+            if (markerDrag == 0) dragA = std::clamp(fr, 0.0, std::max(0.0, dragB - g)); else dragB = std::clamp(fr, std::min(1.0, dragA + g), 1.0);
+            hk.flash("A " + clock(dragA) + "  ->  B " + clock(dragB), 700); hk.repaint(); return true; }
         if (barDrag) { seekTo(p); return true; }
         return false;
     }
     bool up(juce::Point<float> p, const juce::MouseEvent&) {
         if (knob >= 0) { knob = -1; return true; } if (barDrag) { barDrag = false; return true; }
+        if (markerDrag >= 0) { const double a = dragA, b = dragB; markerDrag = -1; commitLoop(a, b);
+            if (a > 0.0005 || b < 0.9995) { board.recDry.setLoop(true); board.recWet.setLoop(true); hk.flash(TR("LOOP LIGADO: ") + "A " + clock(a) + "  ->  B " + clock(b), 2500); } else hk.flash(TR("LOOP: take inteiro"), 1800); hk.repaint(); return true; }
+        if (R(440.f, 126.f, 288.f, 22.f).contains(p) && !board.recording() && board.recorderReady()) {   // clique no texto de estado: alterna COMO GRAVADO / REAMP
+            const bool toWet = board.playMode.load() != (int) pb::Board::PlayMode::WetAsRecorded; board.playMode = toWet ? (int) pb::Board::PlayMode::WetAsRecorded : (int) pb::Board::PlayMode::DryThroughChain;
+            hk.flash(toWet ? TR("REPRODUZIR: WET COMO GRAVADO") : TR("REPRODUZIR: DRY PELA CADEIA"), 2500); hk.repaint(); return true; }
         for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) { recButton(i); return true; }
         if (kRecDownload.contains(p)) { downloadTake(); return true; }
         if (kRecFolder.contains(p)) { openTakes(); return true; } if (kRecTrash.contains(p)) { if (board.recDry.hasTake() && !board.recording()) openTakes(true); else hk.flash(TR("N\xc3\x83O H\xc3\x81 TAKE PARA APAGAR"), 2500); return true; }
@@ -92,6 +119,8 @@ public:
         const juce::String tb[5] = { TR("REC: grava a entrada (DRY) e a sa\xc3\xad" "da final (WET) da cadeia. Clique de novo para parar. At\xc3\xa9 10 minutos."), TR("PLAY: toca o take. DRY = o take entra na cadeia (voc\xc3\xaa ouve o timbre com ele); WET = toca como foi gravado. Escolha no \xc3\xad" "cone da pasta."), TR("PAUSE: pausa a reprodu\xc3\xa7\xc3\xa3o."), TR("STOP: para a grava\xc3\xa7\xc3\xa3o ou a reprodu\xc3\xa7\xc3\xa3o e volta ao in\xc3\xad" "cio."), TR("LOOP: repete o take.") };
         for (int i = 0; i < 5; ++i) if (kRecBtn[i].contains(p)) return tb[i];
         if (kRecVol.contains(p)) return TR("VOLUME DE SA\xc3\x8d" "DA DO GRAVADOR: s\xc3\xb3 do take que est\xc3\xa1 tocando (o som ao vivo continua pelo INPUT/OUTPUT). Todo apagado = MUDO; todo aceso = +12 dB; 0 dB fica a 83 %. Arraste para cima/baixo; duplo clique volta a 0 dB. Acima de 0 dB o pico pode cortar.");
+        if (R(440.f, 126.f, 288.f, 22.f).contains(p)) return TR("Clique aqui para alternar: COMO GRAVADO (toca o take do jeito que foi gravado: em bypass, toca bypass) ou DRY PELA CADEIA (reamp: o take entra na cadeia e recebe os efeitos atuais).");
+        if (kRecBar.expanded(10.f, 8.f).contains(p)) { auto* self = const_cast<Strip*>(this); const auto f = self->loopFractions(); if (std::min(std::abs(p.x - markerX(f.a)), std::abs(p.x - markerX(f.b))) <= 10.f) return TR("Marcador do loop: arraste A (in\xc3\xad" "cio) ou B (fim) para escolher o trecho que repete. Duplo clique volta ao in\xc3\xad" "cio/fim do take."); }
         if (kRecBar.contains(p)) return TR("Posi\xc3\xa7\xc3\xa3o no take. Arraste para avan\xc3\xa7" "ar ou voltar.");
         if (kRecDownload.contains(p)) return TR("BAIXAR: salva o take selecionado (WAV 24 bits, com a cadeia/WET) direto na pasta Downloads. Para escolher outra pasta ou baixar o DRY, use o painel de takes (pasta).");
         if (kRecFolder.contains(p)) return TR("Takes: abre o painel para escolher, ouvir, importar WAV, exportar DRY/WET, modo de reprodu\xc3\xa7\xc3\xa3o e apagar.");
@@ -161,6 +190,12 @@ private:
           g.setColour(pbui::text); g.setFont(juce::FontOptions(11.f)); g.drawText(db <= -60.f ? juce::String("MUTE") : (db > 0.05f ? "+" : "") + juce::String(db, 1), R(kRecVol.getX() - 2.f, kRecVol.getBottom() - 12.f, kRecVol.getWidth() + 4.f, 12.f), juce::Justification::centred); }
         const double fr = takeFraction(); hk.cover(g, kRecBar); g.setColour(juce::Colour(0xff4a4d50)); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth(), 3.f, 1.5f);
         g.setColour(pbui::orange); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth() * (float) fr, 3.f, 1.5f); g.setColour(juce::Colour(0xfff3ece0)); g.fillEllipse(kRecBar.getX() + kRecBar.getWidth() * (float) fr - 6.f, kRecBar.getCentreY() - 6.f, 12.f, 12.f);
+        if (board.recorderReady() && !rec && ar.hasTake()) {   // marcadores do loop A / B
+            auto f = loopFractions(); if (markerDrag >= 0) { f.a = dragA; f.b = dragB; f.set = true; } const float xa = markerX(f.a), xb = markerX(f.b), cy = kRecBar.getCentreY();
+            if (f.set) { g.setColour(pbui::orange.withAlpha(0.55f)); g.fillRoundedRectangle(xa, cy - 2.5f, std::max(1.f, xb - xa), 5.f, 2.f); }
+            for (int k = 0; k < 2; ++k) { const float x = k == 0 ? xa : xb; const auto col = f.set ? pbui::orange : juce::Colour(0xff8a8d91);
+                g.setColour(juce::Colour(0xff0c0d0f)); g.fillRoundedRectangle(x - 3.5f, kRecBar.getY() - 1.f, 7.f, kRecBar.getHeight() + 2.f, 2.f); g.setColour(col); g.fillRoundedRectangle(x - 2.f, kRecBar.getY(), 4.f, kRecBar.getHeight(), 1.5f);
+                g.setFont(juce::FontOptions(10.5f, juce::Font::bold)); g.drawText(k == 0 ? "A" : "B", R(x - 8.f, kRecBar.getBottom() + 1.f, 16.f, 11.f), juce::Justification::centred); } }
         auto mark = [&](int i, bool on) { if (!on) return; g.setColour(pbui::orange.withAlpha(0.22f)); g.fillRoundedRectangle(kRecBtn[i], 8.f); g.setColour(pbui::orange); g.drawRoundedRectangle(kRecBtn[i].reduced(1.f), 8.f, 2.4f); };
         mark(0, rec); mark(1, st == prismrec::State::Play); mark(2, st == prismrec::State::Paused); mark(4, ar.loopEnabled());
         { const bool can = board.recorderReady() && !rec && ar.hasTake(); hk.cover(g, kRecDownload.expanded(1.f)); const auto b = kRecDownload.reduced(1.f);
@@ -392,7 +427,7 @@ private:
         const auto f = settingsFile(); f.replaceWithText(juce::JSON::toString(juce::var(o.get()), true)); std::error_code ec; std::filesystem::permissions(f.getFullPathName().toStdString(), std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, std::filesystem::perm_options::replace, ec); }
 
     pb::Board& board; juce::File dir; Hooks hk; std::shared_ptr<std::atomic<bool>> alive;
-    float mIn = 0.f, mOut = 0.f, mOutLv = 0.f, mOutRv = 0.f; int clipIn = 0, clipOut = 0; int knob = -1; float knobStartDb = 0.f; int knobStartY = 0; bool barDrag = false, tripShown = false;
+    float mIn = 0.f, mOut = 0.f, mOutLv = 0.f, mOutRv = 0.f; int clipIn = 0, clipOut = 0; int knob = -1; float knobStartDb = 0.f; int knobStartY = 0; bool barDrag = false, tripShown = false; int markerDrag = -1; double dragA = 0.0, dragB = 1.0;
     std::array<float, 110> liveHist{}; float histAcc = 0.f; int histN = 0; bool wasRec = false; int waitTake = 0; std::set<std::string> knownDry, knownWet;
     juce::AudioFormatManager formats; std::unique_ptr<juce::FileChooser> chooser; juce::File refFile; pb::lt::Features feats; bool analysing = false, busy = false, offlineOnly = false, askBeforeApply = false;
     pb::lt::LlmConfig cfg; juce::String undoState; float undoIn = 0.f, undoOut = 0.f;
