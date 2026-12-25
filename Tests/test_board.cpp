@@ -230,6 +230,20 @@ int main() {
       // estado: parametros, snapshot B, IR e id da instancia
       v.set("a_mode", 5.f); v.set("a_decay", 7.5f); aether::Params bb; bb.set(aether::mix, 77.f); bb.set(aether::a_mode, 13.f); apd.setMorph(bb); apd.setIrPath(0, "/tmp/a|b%c.wav"); const auto text = saveState(*b)->toString(); Board c; c.prepare(FS, 256); auto parsed = juce::parseXML(text); CHECK(parsed != nullptr && loadState(c, *parsed)); auto* c0 = static_cast<AetherPedal*>(c.pedal(0)); CHECK(c0 && c0->get("a_mode") == 5.f && std::fabs(c0->get("a_decay") - 7.5f) < 1e-4f && c0->instance() == apd.instance()); const auto cb = c0->morph(); CHECK(std::fabs(cb[aether::mix] - 77.f) < 1e-3f && cb[aether::a_mode] == 13.f && c0->irPath(0) == "/tmp/a|b%c.wav");
       auto o = std::make_unique<AetherPedal>(); CHECK(o->instance() != apd.instance()); std::filesystem::remove_all(base, ec); }
+    // musica de referencia NUNCA passa pela cadeia; ligar o loop tocando nao pode parar nem perder a musica
+    { namespace fs = std::filesystem; const std::string base = (fs::temp_directory_path() / "pb_ref_test").string(); std::error_code ec; fs::remove_all(base, ec); fs::create_directories(base, ec);
+      const std::string wavp = base + "/musica.wav"; { FILE* f = std::fopen(wavp.c_str(), "wb"); const int sr = 48000, n = sr * 20; unsigned char h[44]; prismrec::wav::header(h, sr, 2, (uint64_t) n); std::fwrite(h, 1, 44, f);
+        for (int i = 0; i < n; ++i) { const float v = 0.3f * std::sin(0.05f * (float) i), fr[2] = { v, v }; std::fwrite(fr, 4, 2, f); } std::fclose(f); }
+      Board b; b.prepare(FS, 256); CHECK(b.prepareRecorder(juce::String(base + "/rec")));
+      CHECK(b.recDry.importWav(wavp, "Ref: musica")); b.recDry.selectTake(b.recDry.takes().back().id); b.playMode = (int) Board::PlayMode::DryThroughChain;
+      CHECK(b.play()); CHECK(b.playMode.load() == (int) Board::PlayMode::WetAsRecorded);            // referencia: forcada para "como esta", mesmo com o modo DRY
+      bool wetHas = false; for (auto& t : b.recWet.takes()) wetHas = wetHas || t.name == "Ref: musica"; CHECK(wetHas);
+      auto run = [&](int ms, float& peak) { peak = 0.f; std::vector<float> l(256, 0.f), r(256, 0.f); for (int k = 0; k < ms / 5; ++k) { std::fill(l.begin(), l.end(), 0.f); std::fill(r.begin(), r.end(), 0.f); b.process(l.data(), r.data(), 256); for (float x : l) peak = std::max(peak, std::fabs(x)); std::this_thread::sleep_for(std::chrono::milliseconds(5)); } };
+      float pk = 0.f; run(1500, pk); CHECK(pk > 0.2f); const auto p1 = b.active().positionFrames(); CHECK(p1 > 20000);
+      b.setLoop(true); run(300, pk); CHECK(b.active().getState() == prismrec::State::Play); CHECK(pk > 0.2f); CHECK(b.active().positionFrames() + 4000 >= p1);   // continua tocando, sem voltar ao comeco
+      run(500, pk); CHECK(pk > 0.2f); b.pausePlay(); CHECK(b.play()); run(300, pk); CHECK(pk > 0.2f);                                              // pause/play com loop ligado
+      b.stopPlay(); CHECK(b.play()); run(300, pk); CHECK(pk > 0.2f); b.setLoop(false); run(300, pk); CHECK(pk > 0.2f && b.active().getState() == prismrec::State::Play);
+      fs::remove_all(base, ec); }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }

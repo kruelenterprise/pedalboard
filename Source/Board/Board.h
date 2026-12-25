@@ -91,7 +91,26 @@ public:
     bool recStart() { if (!recReady.load()) return false; stopPlay(); const bool a = recDry.record(2), b = recWet.record(2); return a && b; }
     void recStop() { recDry.stopRecording(); recWet.stopRecording(); }
     prismrec::Recorder& active() noexcept { return playMode.load() == (int) PlayMode::WetAsRecorded ? recWet : recDry; }
-    bool play() { if (recording() || !recReady.load()) return false; auto& a = active(); auto& o = (&a == &recDry) ? recWet : recDry; o.stop(); return a.play(); }
+    // Musica de referencia (LEARN TONE: take "Ref: ...") NUNCA passa pela cadeia: a cadeia e do instrumento. Toca sempre como esta (WET), em qualquer modo.
+    static bool isReference(const std::string& name) { return name.rfind("Ref: ", 0) == 0; }
+    void forceReferenceAsIs() {
+        if (!recDry.hasTake()) return; const auto t = recDry.current(); if (!isReference(t.name)) return;
+        std::string wetId; for (auto& w : recWet.takes()) if (w.name == t.name) wetId = w.id;
+        if (wetId.empty() && recWet.importWav(recDir.toStdString() + "/dry/" + t.id + ".wav", t.name)) { for (auto& w : recWet.takes()) if (w.name == t.name) wetId = w.id; recWet.refreshPeaks(); }
+        if (!wetId.empty()) { if (recWet.selectedId() != wetId || recWet.getState() != prismrec::State::Play) recWet.selectTake(wetId); playMode = (int) PlayMode::WetAsRecorded; }
+    }
+    // Liga/desliga o loop SEM perder a posicao: o gravador reinicia a leitura quando o loop muda, entao a leitura e reposicionada no ponto atual
+    // (se o loop A-B estiver ligado e o ponto estiver fora dele, vai para A). Toca, pausa e parado continuam como estavam.
+    void setLoop(bool on) {
+        for (auto* r : { &recDry, &recWet }) {
+            const bool has = r->hasTake(); const auto st = r->getState(); const bool live = st == prismrec::State::Play || st == prismrec::State::Paused;
+            const uint64_t pos = r->positionFrames(); r->setLoop(on); if (!has || st == prismrec::State::Rec) continue;
+            const auto t = r->current(); uint64_t to = live ? pos : t.start();
+            if (on && t.loopB > t.loopA && (!live || to < t.loopA || to >= t.loopB)) to = t.loopA;
+            r->seekFrame((int64_t) to);
+        }
+    }
+    bool play() { if (recording() || !recReady.load()) return false; forceReferenceAsIs(); auto& a = active(); auto& o = (&a == &recDry) ? recWet : recDry; o.stop(); return a.play(); }
     void pausePlay() { recDry.pause(); recWet.pause(); }
     void stopPlay() { recDry.stop(); recWet.stop(); }
     void stopAll() { if (recording()) recStop(); else stopPlay(); }

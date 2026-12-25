@@ -286,7 +286,7 @@ private:
         void setLoopAB(double a, double b) override { auto& r = bd.active(); const auto t = r.current(); if (t.id.empty()) return; if (b <= a) { r.setLoopAB(0, 0); return; } const double f = sr(); r.setLoopAB(t.start() + (uint64_t) (std::max(0.0, a) * f), t.start() + (uint64_t) (std::max(0.0, b) * f)); }   // o gravador recusa A/B com menos de 100 ms
         std::atomic<bool> tailOn { false }; double stopAt = 0.0; void play() override { bd.play(); } void pause() override { bd.pausePlay(); }
         void rewind() override { bd.active().rewind(); } void forward() override { bd.active().forward(); }
-        void setLoop(bool on) override { bd.recDry.setLoop(on); bd.recWet.setLoop(on); } bool loop() const override { return bd.recDry.loopEnabled(); }
+        void setLoop(bool on) override { bd.setLoop(on); } bool loop() const override { return bd.recDry.loopEnabled(); }
         int source() const override { return bd.playMode.load(); } void setSource(int i) override { bd.playMode = i == 1 ? (int) pb::Board::PlayMode::WetAsRecorded : (int) pb::Board::PlayMode::DryThroughChain; }
         double sr() const { const auto t = bd.active().current(); return t.id.empty() ? std::max(1.0, bd.getSampleRate()) : (double) std::max(1, t.sampleRate); }
         double positionSec() const override { if (bd.recording()) return (double) bd.recDry.recordedFrames() / std::max(1.0, bd.getSampleRate()); const auto t = bd.active().current(); if (t.id.empty()) return 0.0; const uint64_t p = bd.active().positionFrames(); return p > t.start() ? (double) (p - t.start()) / sr() : 0.0; }

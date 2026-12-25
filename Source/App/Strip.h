@@ -99,7 +99,7 @@ public:
     bool up(juce::Point<float> p, const juce::MouseEvent&) {
         if (knob >= 0) { knob = -1; return true; } if (barDrag) { barDrag = false; return true; }
         if (markerDrag >= 0) { const double a = dragA, b = dragB; markerDrag = -1; commitLoop(a, b);
-            if (a > 0.0005 || b < 0.9995) { board.recDry.setLoop(true); board.recWet.setLoop(true); hk.flash(TR("LOOP LIGADO: ") + "A " + clock(a) + "  ->  B " + clock(b), 2500); } else hk.flash(TR("LOOP: take inteiro"), 1800); hk.repaint(); return true; }
+            if (a > 0.0005 || b < 0.9995) { board.setLoop(true); hk.flash(TR("LOOP LIGADO: ") + "A " + clock(a) + "  ->  B " + clock(b), 2500); } else hk.flash(TR("LOOP: take inteiro"), 1800); hk.repaint(); return true; }
         if (R(440.f, 126.f, 288.f, 22.f).contains(p) && !board.recording() && board.recorderReady()) {   // clique no texto de estado: alterna COMO GRAVADO / REAMP
             const bool toWet = board.playMode.load() != (int) pb::Board::PlayMode::WetAsRecorded; board.playMode = toWet ? (int) pb::Board::PlayMode::WetAsRecorded : (int) pb::Board::PlayMode::DryThroughChain;
             hk.flash(toWet ? TR("REPRODUZIR: WET COMO GRAVADO") : TR("REPRODUZIR: DRY PELA CADEIA"), 2500); hk.repaint(); return true; }
@@ -189,11 +189,15 @@ private:
           g.setColour(pbui::orange); juce::Path tk; tk.addRoundedRectangle(-1.2f, -13.f, 2.4f, 7.f, 1.2f); g.fillPath(tk, juce::AffineTransform::rotation(ang).translated(c.x, c.y));
           g.setColour(pbui::text); g.setFont(juce::FontOptions(11.f)); g.drawText(db <= -60.f ? juce::String("MUTE") : (db > 0.05f ? "+" : "") + juce::String(db, 1), R(kRecVol.getX() - 2.f, kRecVol.getBottom() - 12.f, kRecVol.getWidth() + 4.f, 12.f), juce::Justification::centred); }
         const double fr = takeFraction(); hk.cover(g, kRecBar); g.setColour(juce::Colour(0xff4a4d50)); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth(), 3.f, 1.5f);
-        g.setColour(pbui::orange); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth() * (float) fr, 3.f, 1.5f); g.setColour(juce::Colour(0xfff3ece0)); g.fillEllipse(kRecBar.getX() + kRecBar.getWidth() * (float) fr - 6.f, kRecBar.getCentreY() - 6.f, 12.f, 12.f);
-        if (board.recorderReady() && !rec && ar.hasTake() && ar.loopEnabled()) {   // marcadores do loop A / B: so aparecem com o LOOP ligado
-            auto f = loopFractions(); if (markerDrag >= 0) { f.a = dragA; f.b = dragB; f.set = true; } const float xa = markerX(f.a), xb = markerX(f.b), cy = kRecBar.getCentreY();
-            if (f.set) { const auto band = R(xa, cy - 7.f, std::max(2.f, xb - xa), 14.f); g.setColour(pbui::orange.withAlpha(0.20f)); g.fillRoundedRectangle(band, 3.f); g.setColour(pbui::orange.withAlpha(0.65f)); g.drawRoundedRectangle(band, 3.f, 1.2f); }   // faixa so ENTRE A e B
-            for (int k = 0; k < 2; ++k) { const float x = k == 0 ? xa : xb; const auto col = f.set ? pbui::orange : juce::Colour(0xffb9bcc0);
+        g.setColour(juce::Colour(0xff9a9da1)); g.fillRoundedRectangle(kRecBar.getX(), kRecBar.getCentreY() - 1.5f, kRecBar.getWidth() * (float) fr, 3.f, 1.5f);   // progresso: neutro (o laranja e so do loop)
+        const bool loopShow = board.recorderReady() && !rec && ar.hasTake() && ar.loopEnabled();
+        double la = 0.0, lb = 1.0; bool lset = false;
+        if (loopShow) { auto f = loopFractions(); if (markerDrag >= 0) { f.a = dragA; f.b = dragB; f.set = true; } la = f.a; lb = f.b; lset = f.set;
+            const float xa = markerX(la), xb = markerX(lb); g.setColour(pbui::orange); g.fillRoundedRectangle(xa, kRecBar.getCentreY() - 2.f, std::max(2.f, xb - xa), 4.f, 2.f); }   // LED laranja: SO entre A e B
+        g.setColour(juce::Colour(0xfff3ece0)); g.fillEllipse(kRecBar.getX() + kRecBar.getWidth() * (float) fr - 6.f, kRecBar.getCentreY() - 6.f, 12.f, 12.f);
+        if (loopShow) {   // marcadores A / B: so com o LOOP ligado
+            const float xa = markerX(la), xb = markerX(lb), cy = kRecBar.getCentreY();
+            for (int k = 0; k < 2; ++k) { const float x = k == 0 ? xa : xb; const auto col = lset ? pbui::orange : juce::Colour(0xffb9bcc0);
                 g.setColour(juce::Colour(0xff0c0d0f)); g.fillRoundedRectangle(x - 3.f, cy - 9.f, 6.f, 18.f, 2.f); g.setColour(col); g.fillRoundedRectangle(x - 1.6f, cy - 8.f, 3.2f, 16.f, 1.4f);
                 g.setFont(juce::FontOptions(10.5f, juce::Font::bold)); g.drawText(k == 0 ? "A" : "B", R(x - 8.f, kRecBar.getBottom() + 1.f, 16.f, 11.f), juce::Justification::centred); } }
         auto mark = [&](int i, bool on) { if (!on) return; g.setColour(pbui::orange.withAlpha(0.22f)); g.fillRoundedRectangle(kRecBtn[i], 8.f); g.setColour(pbui::orange); g.drawRoundedRectangle(kRecBtn[i].reduced(1.f), 8.f, 2.4f); };
@@ -218,7 +222,7 @@ private:
                     else { knownDry = ids(board.recDry); knownWet = ids(board.recWet); if (board.recStart()) hk.flash(TR("GRAVANDO (entrada DRY + sa\xc3\xad" "da WET)"), 2500); else hk.flash(TR("N\xc3\x83O FOI POSSÍVEL GRAVAR: ") + juce::String(board.recDry.lastError()), 5000); } break;
             case 1: if (!board.active().hasTake()) hk.flash(TR("SEM TAKE: grave primeiro (REC) ou importe um WAV (pasta)"), 3500); else if (!board.play()) hk.flash(TR("N\xc3\x83O FOI POSSÍVEL TOCAR O TAKE"), 3000); else if (board.playMode.load() == (int) pb::Board::PlayMode::DryThroughChain) hk.flash(TR("TOCANDO O TAKE DRY PELA CADEIA (a entrada ao vivo fica em sil\xc3\xaancio)"), 3500); break;
             case 2: board.pausePlay(); break; case 3: board.stopAll(); break;
-            default: { const bool on = !board.recDry.loopEnabled(); board.recDry.setLoop(on); board.recWet.setLoop(on); hk.flash(on ? TR("LOOP LIGADO") : TR("LOOP DESLIGADO"), 1200); } }
+            default: { const bool on = !board.recDry.loopEnabled(); board.setLoop(on); hk.flash(on ? TR("LOOP LIGADO") : TR("LOOP DESLIGADO"), 1200); } }
         hk.repaint();
     }
     static std::set<std::string> ids(prismrec::Recorder& r) { std::set<std::string> s; for (auto& t : r.takes()) s.insert(t.id); return s; }
