@@ -75,6 +75,18 @@ inline int cmpVersion(const juce::String& a, const juce::String& b) {
     return 0;
 }
 
+// Novidades da consulta diaria: "V:<versao>" (app novo ainda nao avisado) e "E:<nomes>" (efeitos que a loja passou a ter desde a ultima consulta), separados por "|".
+// notifiedVersion e knownSlugs sao a memoria (salva em disco); na 1a consulta (knownSlugs vazio) so memoriza os efeitos, sem avisar deles.
+inline juce::String newsFor(const Catalog& c, const juce::String& appVersion, juce::String& notifiedVersion, juce::String& knownSlugs) {
+    juce::StringArray fresh, known = juce::StringArray::fromTokens(knownSlugs, ",", ""); const bool first = knownSlugs.isEmpty();
+    for (auto& it : c.items) { const juce::String sl(it.slug); if (!known.contains(sl)) { known.add(sl); if (!first && it.status != Status::Unavailable) fresh.add(juce::String(it.name)); } }
+    knownSlugs = known.joinIntoString(",");
+    juce::String n;
+    if (c.latestVersion.isNotEmpty() && cmpVersion(c.latestVersion, appVersion) > 0 && c.latestVersion != notifiedVersion) { notifiedVersion = c.latestVersion; n = "V:" + c.latestVersion; }
+    if (fresh.size() > 0) n += (n.isEmpty() ? "" : "|") + juce::String("E:") + fresh.joinIntoString(", ");
+    return n;
+}
+
 // Badges de cada categoria da biblioteca: quantos o cliente tem, quantos existem no app e quantos sao NOVOS na loja
 // (estao na loja mas esta versao do app ainda nao traz: aparecem para o cliente atualizar).
 struct Badge { int installed = 0, owned = 0, locked = 0, fresh = 0; };

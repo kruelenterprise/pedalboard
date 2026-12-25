@@ -370,4 +370,7 @@ inline const TrRow kTrRows[] = {
     { "LOOP: take inteiro", "LOOP: whole take", "LOOP: toma completa" },
     { "Clique aqui para alternar: COMO GRAVADO (toca o take do jeito que foi gravado: em bypass, toca bypass) ou DRY PELA CADEIA (reamp: o take entra na cadeia e recebe os efeitos atuais).", "Click here to switch: WET AS RECORDED (plays the take exactly as recorded: recorded in bypass, plays bypass) or DRY THROUGH THE CHAIN (reamp: the take goes through the chain and gets the current effects).", "Haz clic aqu\xc3\xad" " para alternar: COMO SE GRAB\xc3\x93 (suena la toma tal cual se grab\xc3\xb3: en bypass, suena bypass) o DRY POR LA CADENA (reamp: la toma pasa por la cadena y recibe los efectos actuales)." },
     { "Marcador do loop: arraste A (in\xc3\xad" "cio) ou B (fim) para escolher o trecho que repete. Duplo clique volta ao in\xc3\xad" "cio/fim do take.", "Loop marker: drag A (start) or B (end) to choose the section that repeats. Double-click returns it to the start/end of the take.", "Marcador del loop: arrastra A (inicio) o B (final) para elegir el tramo que se repite. Doble clic vuelve al inicio/final de la toma." },
+    { "NOVA VERSAO DO PEDAL BOARD NA LOJA: ", "NEW PEDAL BOARD VERSION IN THE STORE: ", "NUEVA VERSI\xc3\x93N DE PEDAL BOARD EN LA TIENDA: " },
+    { "EFEITOS NOVOS NA LOJA: ", "NEW EFFECTS IN THE STORE: ", "EFECTOS NUEVOS EN LA TIENDA: " },
+    { "  (veja EFFECTS LIBRARY)", "  (see EFFECTS LIBRARY)", "  (mira EFFECTS LIBRARY)" },
 };

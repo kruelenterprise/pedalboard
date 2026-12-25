@@ -103,7 +103,7 @@ public:
         loadTimbre(); resized(); startTimerHz(30);
 #if PB_STORE
         store = std::make_unique<pbstore::Client>(juce::JUCEApplication::getInstance() ? juce::JUCEApplication::getInstance()->getApplicationVersion() : juce::String("0"));
-        store->onChange = [this] { enforceLocks(); if (setup) setup->refreshAccount(); if (auto* sp = dynamic_cast<StorePanel*>(editor.get())) sp->refresh(); repaint(); };
+        store->onChange = [this] { showStoreNews(); enforceLocks(); if (setup) setup->refreshAccount(); if (auto* sp = dynamic_cast<StorePanel*>(editor.get())) sp->refresh(); repaint(); };
 #endif
     }
     ~MainComponent() override {
@@ -726,7 +726,16 @@ private:
         g.drawText("(" + juce::String(countIn(cat)) + ")", (int) right, (int) y - 14, 52, 28, juce::Justification::centredRight);
     }
 #if PB_STORE
-    std::unique_ptr<pbstore::Client> store;
+    std::unique_ptr<pbstore::Client> store; int storeTick = 0;
+    // Consulta diaria a loja: avisa (uma vez) quando ha versao nova do app ou efeitos novos. "news" vem como "V:versao|E:nomes".
+    void showStoreNews() {
+        const auto n = store->takeNews(); if (n.isEmpty()) return; juce::String msg;
+        for (auto& part : juce::StringArray::fromTokens(n, "|", "")) {
+            if (part.startsWith("V:")) msg << TR("NOVA VERSAO DO PEDAL BOARD NA LOJA: ") << part.substring(2) << "   ";
+            else if (part.startsWith("E:")) msg << TR("EFEITOS NOVOS NA LOJA: ") << part.substring(2) << "   ";
+        }
+        if (msg.isNotEmpty()) flash(msg.trim() + TR("  (veja EFFECTS LIBRARY)"), 20000);
+    }
     // Painel da compra: um botao principal (Comprar / Entrar), o codigo da conexao quando preciso, e o que esta acontecendo.
     struct StorePanel : juce::Component {
         StorePanel(pbstore::Client& c, std::string slug, juce::String effName, std::function<void()> closeCb) : cl(c), slug(std::move(slug)), name(std::move(effName)) {
@@ -885,7 +894,11 @@ private:
     }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { savePrefs(); }
     int prefsTick = 0;
-    void timerCallback() override { enforceLocks(); if (++snapTick >= 15) { snapTick = 0; autoUpdateSnap(); } checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } if (strip) strip->tick(); if (++warnTick == 75) warnBuiltinMic();
+    void timerCallback() override {
+#if PB_STORE
+        if (store && ++storeTick >= 30 * 60) { storeTick = 0; store->checkIfDue(); }   // consulta diaria a loja (a cada 24 h com o app aberto)
+#endif
+        enforceLocks(); if (++snapTick >= 15) { snapTick = 0; autoUpdateSnap(); } checkInputSignal(); if (++prefsTick >= 300) { prefsTick = 0; savePrefs(); } if (strip) strip->tick(); if (++warnTick == 75) warnBuiltinMic();
         if (dragging && dragSlot >= 0 && page == 0 && visibleSlots() > 6) { const auto q = toSkin(dragPos); const auto v = stripView(); const float old = scrollX; if (q.x < v.getX() + 60.f) scrollX -= 16.f; else if (q.x > v.getRight() - 60.f) scrollX += 16.f; clampScroll(); if (scrollX != old) repaint(); }
         repaint(map({ 0, 104, 1624, 165 })); if (page == 0) repaint(map({ 330, 525, 1260, 30 })), repaint(map({ 1256, 802, 330, 100 })); if (statusUntil && statusUntil < juce::Time::getMillisecondCounter()) { statusUntil = 0; repaint(); } }
     void warnBuiltinMic() {   // a causa mais comum de TR("so microfonia"): entrada = microfone do computador, saida = caixa

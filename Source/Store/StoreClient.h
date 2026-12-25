@@ -24,6 +24,7 @@ public:
     struct View {   // copia do estado para a interface desenhar
         bool signedIn = false; juce::String email; Catalog catalog; std::set<std::string> own; Phase phase = Phase::Idle;
         juce::String linkCode, message, waitingSlug; bool updateAvailable = false; juce::String latestVersion, appPageUrl;
+        juce::String news;   // novidades achadas na ultima consulta (versao nova / efeitos novos na loja); a interface mostra uma vez e chama takeNews()
     };
     std::function<void()> onChange;   // chamado no thread de mensagens
 
@@ -40,6 +41,11 @@ public:
     const Item* item(const std::string& slug, Item& out) const { std::lock_guard<std::mutex> l(m); for (auto& i : v.catalog.items) if (i.slug == slug) { out = i; return &out; } return nullptr; }
 
     void refresh() { queue([this] { refreshNow(); }); }
+    // CONSULTA DIARIA A LOJA (gancho de vendas): o app consulta ao abrir e, se ficar aberto, de novo a cada 24 h. A interface chama isto de tempos em tempos.
+    void checkIfDue() { if (now() - lastCheck.load() >= kCheckEverySec) refresh(); }
+    static constexpr long long kCheckEverySec = 24 * 3600;
+    // Texto das novidades (versao nova do app, efeitos novos na loja) que o cliente ainda nao viu; vazio = nada. Entrega uma vez so.
+    juce::String takeNews() { std::lock_guard<std::mutex> l(m); auto n = v.news; v.news.clear(); return n; }
     // Entrar: pede um codigo, abre o navegador na pagina de confirmacao e espera o cliente confirmar (ate 10 min).
     void signIn(std::function<void()> then = {}) { queue([this, then] { signInNow(then); }); }
     // Comprar: abre a pagina do efeito no navegador (ja logado) e pergunta a loja a cada 3 s ate o efeito aparecer como comprado.
@@ -72,7 +78,7 @@ public:
     void signOut() { const auto t = token; queue([this, t] { http("POST", "/api/app/logout", "{}", t); }); token.clear(); set([](View& x) { x.signedIn = false; x.email.clear(); x.own.clear(); x.message = "Signed out on this computer."; }); save(); }
 
 private:
-    mutable std::mutex m; View v; juce::File file; juce::String version, token, grant, pubHex { PB_STORE_PUBKEY_HEX }, cachedCatalog; std::string device;
+    mutable std::mutex m; View v; juce::File file; juce::String version, token, grant, pubHex { PB_STORE_PUBKEY_HEX }, cachedCatalog, notifiedVersion, knownSlugs; std::string device; std::atomic<long long> lastCheck { 0 };
     std::atomic<bool> cancel { false }; juce::CriticalSection jobLock; std::vector<std::function<void()>> jobs;
 
     template <class F> void set(F f) { { std::lock_guard<std::mutex> l(m); f(v); } juce::MessageManager::callAsync([this] { if (onChange) onChange(); }); }
@@ -81,10 +87,11 @@ private:
     void load() {
         const auto j = juce::JSON::parse(file.existsAsFile() ? file.loadFileAsString() : juce::String());
         token = j["token"].toString(); grant = j["grant"].toString(); cachedCatalog = j["catalog"].toString(); if (pubHex.isEmpty()) pubHex = j["pub"].toString();
+        lastCheck = (long long) (juce::int64) j["last"]; notifiedVersion = j["notifiedVersion"].toString(); knownSlugs = j["knownSlugs"].toString();
         apply(parseCatalog(cachedCatalog), false);
     }
     void save() {
-        auto* o = new juce::DynamicObject(); o->setProperty("token", token); o->setProperty("grant", grant); o->setProperty("catalog", cachedCatalog); o->setProperty("pub", pubHex);
+        auto* o = new juce::DynamicObject(); o->setProperty("token", token); o->setProperty("grant", grant); o->setProperty("catalog", cachedCatalog); o->setProperty("pub", pubHex); o->setProperty("last", (juce::int64) lastCheck.load()); o->setProperty("notifiedVersion", notifiedVersion); o->setProperty("knownSlugs", knownSlugs);
         file.getParentDirectory().createDirectory(); file.replaceWithText(juce::JSON::toString(juce::var(o)));
     }
     // Aplica o catalogo e o resumo assinado (o resumo vale offline ate expirar; sem ele, nada liberado).
@@ -102,8 +109,10 @@ private:
         if (r.status == 0) { set([](View& x) { x.message = "Offline: using what was already unlocked on this computer."; }); return; }   // sem internet: fica o que estava
         const auto c = parseCatalog(r.body);
         if (c.signedOut) { token.clear(); grant.clear(); save(); set([](View& x) { x.signedIn = false; x.email.clear(); x.own.clear(); }); return; }
-        if (c.ok) { cachedCatalog = r.body; apply(c, true); save(); }
+        if (c.ok) { cachedCatalog = r.body; apply(c, true); lastCheck = now(); collectNews(c); save(); }
     }
+    // Novidades desde a ultima vez: versao nova do app e efeitos que a loja tem e o cliente ainda nao tinha visto. Na 1a vez so memoriza (sem avisar).
+    void collectNews(const Catalog& c) { const auto n = newsFor(c, version, notifiedVersion, knownSlugs); if (n.isNotEmpty()) set([&](View& x) { x.news = n; }); }
     void signInNow(std::function<void()> then) {
         cancel = false;
         auto* o = new juce::DynamicObject(); o->setProperty("device", juce::String(device)); o->setProperty("label", juce::SystemStats::getComputerName());

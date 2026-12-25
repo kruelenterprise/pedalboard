@@ -29,6 +29,12 @@ int main() {
     CHECK(b[2].installed == 2 && b[2].locked == 1 && b[2].fresh == 1);             // DISTORTION: VALORIA travado + FUZZ novo na loja
     CHECK(b[7].fresh == 1); CHECK(b[0].fresh == 2);                                 // REVERB: "em breve" conta como novo
     CHECK(pbstore::cmpVersion("0.4.10", "0.4.9") > 0); CHECK(pbstore::cmpVersion("0.4.1", "0.4.1") == 0); CHECK(pbstore::cmpVersion("0.4", "0.4.1") < 0);
+    // consulta diaria: 1a vez memoriza sem avisar de efeitos; depois avisa versao nova (uma vez) e efeito novo (nao "indisponivel")
+    { juce::String notified, known; auto n = pbstore::newsFor(c, "0.4.0", notified, known); CHECK(n == "V:0.5.0"); CHECK(known.contains("novo-fuzz"));   // 1a vez: so a versao
+      CHECK(pbstore::newsFor(c, "0.4.0", notified, known).isEmpty());                                                                                       // mesma versao e nada novo: silencio
+      auto c2 = c; pbstore::Item it; it.slug = "vsd"; it.name = "VALVE SOLO"; it.status = pbstore::Status::ForSale; c2.items.push_back(it); it.slug = "x"; it.name = "X"; it.status = pbstore::Status::Unavailable; c2.items.push_back(it);
+      CHECK(pbstore::newsFor(c2, "0.4.0", notified, known) == "E:VALVE SOLO");                                                                             // efeito novo a venda aparece; indisponivel nao
+      CHECK(pbstore::newsFor(c2, "0.5.0", notified, known).isEmpty()); }                                                                                    // app ja atualizado: sem aviso de versao
     CHECK(pbstore::storeSlug("prism") == "chorus"); CHECK(pbstore::storeSlug("xyz").empty());
     std::printf(fails ? "FALHAS: %d\n" : "loja: OK\n", fails); return fails ? 1 : 0;
 }
