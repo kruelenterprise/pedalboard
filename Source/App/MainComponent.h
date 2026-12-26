@@ -78,6 +78,7 @@ public:
         search.onTextChange = [this] { repaint(); }; addChildComponent(search);
         tooltip = std::make_unique<PbTooltipWindow>(this, 600); tooltip->setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff15171a)); tooltip->setColour(juce::TooltipWindow::textColourId, juce::Colour(0xfff3ece0)); tooltip->setColour(juce::TooltipWindow::outlineColourId, juce::Colour(0xffc98a3c));
         loadIcons(); external.loadAll();                                                    // efeitos adicionados antes (VST3/AU) voltam para a biblioteca
+        startEdAudioDiscovery();                                                            // produtos ED AUDIO instalados pelo .pkg da loja entram sozinhos, na categoria certa
         loadAppState(dataFile("pedalboard-state.xml"));
         auto saved = juce::parseXML(dataFile("pedalboard-audio.xml")); setAudioChannels(2, 2, saved.get());
         if (!saved) {   // primeira vez: prefere a interface de audio da guitarra (UMC / USB Audio) em vez do microfone do Mac
@@ -108,7 +109,7 @@ public:
 #endif
     }
     ~MainComponent() override {
-        stopTimer(); board.recStop(); juce::LookAndFeel::setDefaultLookAndFeel(nullptr); deviceManager.removeChangeListener(this); deviceManager.removeMidiInputDeviceCallback({}, this);
+        discover.reset(); stopTimer(); board.recStop(); juce::LookAndFeel::setDefaultLookAndFeel(nullptr); deviceManager.removeChangeListener(this); deviceManager.removeMidiInputDeviceCallback({}, this);
         savePrefs();
         shutdownAudio();
     }
@@ -671,6 +672,21 @@ private:
         auto done = [this, cb](juce::File f) { juce::MessageManager::callAsync([this, cb, f] { closeEditor(); if (cb) cb(f); }); };
         closeEditor(); editor = std::make_unique<pbui::FilePicker>(std::move(o), done); editorBounds = { 330, 284, 1266, 630 }; addAndMakeVisible(*editor); resized(); search.setVisible(false); editor->grabKeyboardFocus();
     }
+    struct DiscoverThread : juce::Thread {
+        DiscoverThread(std::function<void()> f) : juce::Thread("ed-audio-discovery"), fn(std::move(f)) {}
+        ~DiscoverThread() override { stopThread(20000); }
+        void run() override { fn(); }
+        std::function<void()> fn;
+    };
+    void startEdAudioDiscovery() {
+        const auto reg = external.registeredPaths(); juce::Component::SafePointer<MainComponent> self(this);
+        discover = std::make_unique<DiscoverThread>([this, reg, self] {
+            auto found = external.discoverEdAudio(pb::ExternalEffects::edAudioFolders(), reg, [this] { return discover && discover->threadShouldExit(); });
+            if (found.isEmpty()) return;
+            juce::MessageManager::callAsync([self, found] { if (!self) return; int n = 0; for (auto& f : found) { self->external.add(f.desc, f.cat); ++n; }
+                self->flash(juce::String(n) + TR(" PRODUTO(S) ED AUDIO ENCONTRADO(S) E ADICIONADO(S) A BIBLIOTECA"), 5000); self->repaint(); }); });
+        discover->startThread();
+    }
     void startAddExternal() {
         pbui::FilePicker::Options o; o.title = TR("Escolha o efeito (plugin .vst3 ou .component)"); o.primary = TR("ADICIONAR"); o.patterns = "*.vst3;*.component"; o.dirsAsFiles = true;
         const juce::File vst3("/Library/Audio/Plug-Ins/VST3"); o.start = vst3.isDirectory() ? vst3 : juce::File::getSpecialLocation(juce::File::userHomeDirectory);
@@ -1005,6 +1021,7 @@ private:
 
     pbui::BrandLook brandLook; pb::Board board; std::unique_ptr<pbui::Strip> strip;
     pb::ExternalEffects external { dataFile("pedalboard-effects.xml") };
+    std::unique_ptr<juce::Thread> discover;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Image skinBoard, skinLib; juce::Rectangle<float> skinBounds;
     juce::TextEditor search; std::unique_ptr<juce::TooltipWindow> tooltip;

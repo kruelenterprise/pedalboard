@@ -3,7 +3,9 @@
 // Cada efeito novo que a gente criar so precisa ser compilado como plugin VST3/AU; o PEDAL BOARD o carrega, mostra na biblioteca
 // e o poe na cadeia como qualquer outro pedal. Precisa de juce_audio_processors com JUCE_PLUGINHOST_VST3 (e _AU no Mac).
 #include "Effects.h"
+#include "EdAudioCatalog.h"
 #include <deque>
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace pb {
@@ -107,6 +109,33 @@ public:
             if (d.name.isEmpty() || !juce::File(d.fileOrIdentifier).exists()) continue;
             add(d, (Category) juce::jlimit(0, kNumCategories - 1, e->getIntAttribute("categoria", (int) Category::Utilities)), false);
         }
+    }
+    // Produtos ED AUDIO instalados (.pkg da loja): acha o VST3 pelo nome do pacote e devolve os ainda nao registrados, ja com a categoria certa.
+    // Pode rodar fora da thread de interface (so le disco e abre o plugin para ler a descricao).
+    struct Found { juce::PluginDescription desc; Category cat; };
+    static juce::Array<juce::File> edAudioFolders() {
+        juce::Array<juce::File> f;
+#if JUCE_MAC
+        f.add(juce::File("/Library/Audio/Plug-Ins/VST3")); f.add(juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Library/Audio/Plug-Ins/VST3"));
+#elif JUCE_WINDOWS
+        f.add(juce::File("C:\\Program Files\\Common Files\\VST3"));
+#else
+        f.add(juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".vst3")); f.add(juce::File("/usr/lib/vst3"));
+#endif
+        return f;
+    }
+    juce::StringArray registeredPaths() const { juce::StringArray a; for (auto& e : entries) a.add(e.desc.fileOrIdentifier); return a; }   // chamar na thread da interface
+    juce::Array<Found> discoverEdAudio(const juce::Array<juce::File>& folders, const juce::StringArray& registered, const std::function<bool()>& shouldExit) {
+        juce::Array<Found> out;
+        for (auto& dir : folders) {
+            if (!dir.isDirectory()) continue;
+            for (auto& f : dir.findChildFiles(juce::File::findFilesAndDirectories, false, "ED AUDIO*.vst3")) {
+                if (shouldExit && shouldExit()) return out;
+                const int cat = edAudioCategory(f.getFileNameWithoutExtension()); if (cat < 0 || registered.contains(f.getFullPathName())) continue;
+                juce::String err; auto d = scan(f, err); for (auto& x : d) out.add({ x, (Category) cat });
+            }
+        }
+        return out;
     }
     void setConfig(double sampleRate, int blockSize) { sr = sampleRate; block = blockSize; }
     juce::AudioPluginFormatManager formats;

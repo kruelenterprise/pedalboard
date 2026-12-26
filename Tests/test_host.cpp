@@ -44,6 +44,17 @@ int main() {
     CHECK(ext2.remove(id)); CHECK(findEffect(juce::String(id)) == nullptr); ExternalEffects ext3(store); ext3.loadAll(); CHECK(findEffect(juce::String(id)) == nullptr);
     // estado com efeito externo que sumiu do catalogo: o slot e ignorado, o resto carrega
     Board d; d.prepare(FS, 256); CHECK(loadState(d, *parsed)); CHECK(d.count() == 0);
+    // produtos ED AUDIO instalados (.pkg da loja): descoberta pelo nome do pacote, com a categoria da tabela
+    { int n = 0; edAudioTable(n); CHECK(n == 95); CHECK(edAudioCategory("ED AUDIO Mini 1") == (int) Category::Amplifiers); CHECK(edAudioCategory("ED AUDIO 2x12 Professional") == (int) Category::Cabinets);
+      CHECK(edAudioCategory("ED AUDIO Dynamic 57 Reference Mic Monitor") == (int) Category::Cabinets); CHECK(edAudioCategory("ED AUDIO Nao Existe") == -1);
+      auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pb_edaudio_scan"); dir.deleteRecursively(); dir.createDirectory();
+      const auto fake = dir.getChildFile("ED AUDIO Mini 1.vst3"); plugin.copyDirectoryTo(fake);
+      for (auto& so : fake.findChildFiles(juce::File::findFiles, true, "*.so")) so.moveFileTo(so.getSiblingFile("ED AUDIO Mini 1.so"));
+      dir.getChildFile("ED AUDIO Outro Plugin.vst3").createDirectory();   // nome fora da tabela: ignorado
+      ExternalEffects e2(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pb_test_effects2.xml"));
+      auto got = e2.discoverEdAudio({ dir }, {}, {}); std::printf("descobertos: %d\n", got.size()); CHECK(got.size() == 1); if (got.size() == 1) CHECK(got[0].cat == Category::Amplifiers);
+      juce::StringArray reg; reg.add(fake.getFullPathName()); CHECK(e2.discoverEdAudio({ dir }, reg, {}).isEmpty());   // ja registrado: nao repete
+      CHECK(e2.discoverEdAudio({ juce::File("/nao/existe") }, {}, {}).isEmpty()); dir.deleteRecursively(); }
     std::printf(fails ? "%d falha(s)\n" : "host: todos os testes passaram\n", fails);
     return fails != 0;
 }
