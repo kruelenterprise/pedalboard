@@ -105,7 +105,7 @@ public:
         loadTimbre(); resized(); startTimerHz(30);
 #if PB_STORE
         store = std::make_unique<pbstore::Client>(juce::JUCEApplication::getInstance() ? juce::JUCEApplication::getInstance()->getApplicationVersion() : juce::String("0"));
-        store->onChange = [this] { showStoreNews(); enforceLocks(); if (setup) setup->refreshAccount(); if (auto* sp = dynamic_cast<StorePanel*>(editor.get())) sp->refresh(); repaint(); };
+        store->onChange = [this] { syncStoreProducts(); showStoreNews(); enforceLocks(); if (setup) setup->refreshAccount(); if (auto* sp = dynamic_cast<StorePanel*>(editor.get())) sp->refresh(); repaint(); };
 #endif
     }
     ~MainComponent() override {
@@ -326,8 +326,9 @@ public:
         } else {
             const auto infos = visibleEffects();
             for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(p)) {
-                if (e.mods.isPopupMenu()) { if (infos[k]->external) externalMenu(infos[k]->id, infos[k]->name); return; }
+                if (e.mods.isPopupMenu()) { if (infos[k]->external && !isStoreCard(infos[k]->id)) externalMenu(infos[k]->id, infos[k]->name); return; }
                 if (locked(infos[k]->id)) { openStore(infos[k]->id); return; }   // travado: abre a compra (o mais direto possivel)
+                if (isStoreCard(infos[k]->id)) { openStoreCard(infos[k]->id); return; }
                 addEffect(*infos[k]); return; }
             if (cardRect((int) infos.size()).contains(p)) startAddExternal();
         }
@@ -595,7 +596,7 @@ private:
         g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.2f)); g.drawText("EFFECTS LIBRARY", 356, 293, 620, 32, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xff15171a)); g.fillRoundedRectangle(pbui::R(1000, 291, 560, 30), 8.f); g.setColour(juce::Colour(0xff3c4044)); g.drawRoundedRectangle(pbui::R(1000.5f, 291.5f, 559, 29), 8.f, 1.3f);
         const auto infos = visibleEffects();
-        for (size_t k = 0; k < infos.size(); ++k) { drawCard(g, cardRect((int) k), *infos[k], true, true); drawLock(g, cardRect((int) k), infos[k]->id); }
+        for (size_t k = 0; k < infos.size(); ++k) { drawCard(g, cardRect((int) k), *infos[k], true, true); drawLock(g, cardRect((int) k), infos[k]->id); drawStoreTag(g, cardRect((int) k), infos[k]->id); }
         drawAddCard(g, cardRect((int) infos.size()));
         if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(20.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? TR("Nenhum efeito aqui ainda.") : TR("Nenhum efeito."), pbui::kGrid.withTrimmedTop(260).withTrimmedLeft(150), juce::Justification::topLeft); }
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + TR(" efeito(s). Clique num efeito para colocar na cadeia (") + juce::String(board.count()) + "/" + juce::String(visibleSlots()) + TR(").  A cadeia cresce sozinha ate 12.  Efeito novo: use o cartao ADICIONAR EFEITO (plugin VST3 / AU), sem mexer no codigo."), 358, 760, 1260, 26, juce::Justification::centredLeft);
@@ -746,6 +747,43 @@ private:
 #if PB_STORE
     std::unique_ptr<pbstore::Client> store; int storeTick = 0;
     // Consulta diaria a loja: avisa (uma vez) quando ha versao nova do app ou efeitos novos. "news" vem como "V:versao|E:nomes".
+    // Produtos ED AUDIO da loja (lote do Dot) ainda nao instalados aparecem na biblioteca, na categoria certa, como cartao "store:<slug>".
+    // Instalado (achado pela descoberta, mesmo nome) -> o cartao some e vale o plugin real. Clicar: comprar (cliente) ou abrir a pagina (dono / ja comprado).
+#endif
+    static bool isStoreCard(const std::string& id) { return id.rfind("store:", 0) == 0; }
+#if PB_STORE
+    void syncStoreProducts() {
+        if (!store) return; const auto v = store->view(); auto& reg = pb::Registry::get();
+        std::set<juce::String> installed; for (auto& e : reg.list()) if (e.external && !isStoreCard(e.id)) installed.insert(juce::String(e.name).toUpperCase());
+        std::set<std::string> want;
+        for (auto& it : v.catalog.items) {
+            if (it.slug.rfind("ed-audio-", 0) != 0 || it.category < 0 || it.category >= pb::kNumCategories) continue;
+            const auto up = juce::String(it.name).toUpperCase(); if (installed.count(up)) continue;
+            pb::EffectInfo e; e.id = "store:" + it.slug; e.name = up.toStdString(); e.subtitle = "ED AUDIO STORE"; e.category = (pb::Category) it.category; e.make = [] { return std::unique_ptr<pb::Pedal>(); };
+            reg.addExternal(std::move(e)); want.insert("store:" + it.slug);
+        }
+        std::vector<std::string> stale; for (auto& e : reg.list()) if (isStoreCard(e.id) && !want.count(e.id)) stale.push_back(e.id);
+        for (auto& id : stale) reg.removeExternal(id);
+        repaint();
+    }
+#endif
+    void openStoreCard(const std::string& id) {   // produto da loja que ainda nao esta instalado
+#if PB_STORE
+        pbstore::Item it; if (store && store->item(pbstore::storeSlug(id), it) && it.pageUrl.size()) { juce::URL(juce::String(it.pageUrl)).launchInDefaultBrowser(); flash(TR("NAO INSTALADO: abrindo a pagina para baixar o instalador. Depois reabra o PEDAL BOARD."), 8000); }
+#else
+        juce::ignoreUnused(id);
+#endif
+    }
+    void drawStoreTag(juce::Graphics& g, pbui::R r, const std::string& id) {   // preco (ou "LOJA") no rodape do cartao de produto da loja; travado usa o cadeado
+        if (!isStoreCard(id) || locked(id)) return; juce::String label = "STORE";
+#if PB_STORE
+        pbstore::Item it; if (store && store->item(pbstore::storeSlug(id), it) && it.price.size()) label = juce::String(it.price);
+#endif
+        const pbui::R pill { r.getX() + r.getWidth() * 0.12f, r.getBottom() - r.getHeight() * 0.25f, r.getWidth() * 0.76f, r.getHeight() * 0.13f };
+        g.setColour(pbui::orange.withAlpha(0.9f)); g.fillRoundedRectangle(pill, pill.getHeight() * 0.5f);
+        g.setColour(juce::Colour(0xff120c06)); g.setFont(juce::FontOptions(pill.getHeight() * 0.62f, juce::Font::bold)); g.drawFittedText(label, pill.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+    }
+#if PB_STORE
     void showStoreNews() {
         const auto n = store->takeNews(); if (n.isEmpty()) return; juce::String msg;
         for (auto& part : juce::StringArray::fromTokens(n, "|", "")) {

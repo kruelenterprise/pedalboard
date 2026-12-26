@@ -21,6 +21,7 @@ inline std::string storeSlug(const std::string& effectId) {
         { "sustain", "sustain" }, { "valoria", "valoria" }, { "equalizer", "morph-eq" }, { "gate", "precision-gate" },
         { "valve", "valve-architect" }, { "bass", "valve-architect-bass" }, { "vocal", "valve-architect-vocal" },
         { "prism", "chorus" }, { "aether", "aether" }, { "chronos", "chronos" }, { "vsd", "valve-solo-distortion" }, { "aurelio", "aurelio-louzada-distortion" } };
+    if (effectId.rfind("store:", 0) == 0) return effectId.substr(6);   // cartao da loja (produto ainda nao instalado)
     const auto it = m.find(effectId); return it == m.end() ? std::string() : it->second;
 }
 

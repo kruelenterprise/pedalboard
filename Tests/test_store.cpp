@@ -36,5 +36,6 @@ int main() {
       CHECK(pbstore::newsFor(c2, "0.4.0", notified, known) == "E:VALVE SOLO");                                                                             // efeito novo a venda aparece; indisponivel nao
       CHECK(pbstore::newsFor(c2, "0.5.0", notified, known).isEmpty()); }                                                                                    // app ja atualizado: sem aviso de versao
     CHECK(pbstore::storeSlug("prism") == "chorus"); CHECK(pbstore::storeSlug("xyz").empty());
+    CHECK(pbstore::storeSlug("store:ed-audio-003-mini-5") == "ed-audio-003-mini-5");   // cartao da loja (produto ainda nao instalado)
     std::printf(fails ? "FALHAS: %d\n" : "loja: OK\n", fails); return fails ? 1 : 0;
 }
