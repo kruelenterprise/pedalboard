@@ -75,7 +75,7 @@ public:
         search.setMultiLine(false); search.setReturnKeyStartsNewLine(false); search.setTextToShowWhenEmpty(TR("Buscar efeitos..."), pbui::dim); search.setFont(juce::FontOptions(17.f));
         search.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack); search.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
         search.setColour(juce::TextEditor::textColourId, pbui::text); search.setColour(juce::TextEditor::highlightColourId, pbui::accent.withAlpha(0.4f)); search.setIndents(0, 6);
-        search.onTextChange = [this] { repaint(); }; addChildComponent(search);
+        search.onTextChange = [this] { libScrollY = 0.f; repaint(); }; addChildComponent(search);
         tooltip = std::make_unique<PbTooltipWindow>(this, 600); tooltip->setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff15171a)); tooltip->setColour(juce::TooltipWindow::textColourId, juce::Colour(0xfff3ece0)); tooltip->setColour(juce::TooltipWindow::outlineColourId, juce::Colour(0xffc98a3c));
         loadIcons(); external.loadAll();                                                    // efeitos adicionados antes (VST3/AU) voltam para a biblioteca
         startEdAudioDiscovery();                                                            // produtos ED AUDIO instalados pelo .pkg da loja entram sozinhos, na categoria certa
@@ -276,7 +276,7 @@ public:
             if (addBtnRect().contains(p)) return TR("ADD PEDAL: abre mais um slot na cadeia (ate 12)");
             if (visibleSlots() > 6 && removeBtnRect().contains(p)) return TR("REMOVE SLOT: tira o ultimo slot (precisa estar vazio). Para apagar um efeito, use o x no canto dele ou o botao direito");
         }
-        if (page != 0) { const auto infos = visibleEffects(); for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(toSkin(lastMouse))) return juce::String(infos[k]->name) + ": " + effectHelp(infos[k]->name) + TR("\nClique para colocar na cadeia."); }
+        if (page != 0) { const auto infos = visibleEffects(); for (size_t k = 0; k < infos.size(); ++k) if (cardHit((int) k, toSkin(lastMouse))) return juce::String(infos[k]->name) + ": " + effectHelp(infos[k]->name) + TR("\nClique para colocar na cadeia."); }
         return {};
     }
 
@@ -325,18 +325,19 @@ public:
             if (addBtnRect().contains(p)) { addPedalSlot(e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isCtrlDown()); return; }
         } else {
             const auto infos = visibleEffects();
-            for (size_t k = 0; k < infos.size(); ++k) if (cardRect((int) k).contains(p)) {
+            for (size_t k = 0; k < infos.size(); ++k) if (cardHit((int) k, p)) {
                 if (e.mods.isPopupMenu()) { if (infos[k]->external && !isStoreCard(infos[k]->id)) externalMenu(infos[k]->id, infos[k]->name); return; }
                 if (locked(infos[k]->id)) { openStore(infos[k]->id); return; }   // travado: abre a compra (o mais direto possivel)
                 if (isStoreCard(infos[k]->id)) { openStoreCard(infos[k]->id); return; }
                 addEffect(*infos[k]); return; }
-            if (cardRect((int) infos.size()).contains(p)) startAddExternal();
+            if (cardHit((int) infos.size(), p)) startAddExternal();
         }
     }
     // roda do mouse e trackpad (2 dedos) rolam a esteira de lado
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override {
         if (page == 0 && !editor && !setup && visibleSlots() > 6 && pbui::R(330.f, 340.f, 1266.f, 395.f).contains(toSkin(e.getPosition()))) {
             const float d = std::abs(w.deltaX) > std::abs(w.deltaY) ? -w.deltaX : -w.deltaY; scrollX += d * (w.isReversed ? -900.f : 900.f); clampScroll(); repaint(); return; }
+        if (page == 1 && !editor && !setup && libView().contains(toSkin(e.getPosition()))) { libScrollY -= (std::abs(w.deltaY) > 0.f ? w.deltaY : -w.deltaX) * (w.isReversed ? -1.f : 1.f) * 600.f; clampLib(); repaint(); return; }
         juce::Component::mouseWheelMove(e, w);
     }
     void mouseDoubleClick(const juce::MouseEvent&) override {}
@@ -444,7 +445,13 @@ private:
         for (auto& e : pb::effects()) { const auto f = dir.getChildFile(iconName(e.id)); if (f.existsAsFile()) { auto im = juce::ImageFileFormat::loadFrom(f); if (im.isValid()) { icons[e.id] = im; builtinArt.erase(e.id); } } }
     }
     std::map<std::string, juce::Image> icons; std::set<std::string> builtinArt;
-    static pbui::R cardRect(int k) { const int col = k % 9, row = k / 9; return { 336.f + (float) col * 140.f + 6.f, 352.f + (float) row * 194.f, 110.f, 170.f }; }
+    // Biblioteca com rolagem vertical: 9 colunas, linhas de 194; so o que cai dentro de libView() aparece e recebe clique.
+    float libScrollY = 0.f;
+    static pbui::R libView() { return pbui::R(334.f, 344.f, 1258.f, 388.f); }
+    float libMaxScroll() const { const int n = (int) visibleEffects().size() + 1; const int rows = (n + 8) / 9; return std::max(0.f, (float) rows * 194.f + 16.f - libView().getHeight()); }
+    void clampLib() { libScrollY = juce::jlimit(0.f, libMaxScroll(), libScrollY); }
+    pbui::R cardRect(int k) const { const int col = k % 9, row = k / 9; return { 336.f + (float) col * 140.f + 6.f, 352.f + (float) row * 194.f - libScrollY, 110.f, 170.f }; }
+    bool cardHit(int k, juce::Point<float> p) const { return libView().contains(p) && cardRect(k).contains(p); }
 
     // ---- paginas
     // Dois rotulos vem desenhados na arte (PT): "AJUDA" e "ANALISAR E CRIAR". Fora do portugues, cobre com o fundo da propria arte e redesenha traduzido.
@@ -596,8 +603,10 @@ private:
         g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.2f)); g.drawText("EFFECTS LIBRARY", 356, 293, 620, 32, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xff15171a)); g.fillRoundedRectangle(pbui::R(1000, 291, 560, 30), 8.f); g.setColour(juce::Colour(0xff3c4044)); g.drawRoundedRectangle(pbui::R(1000.5f, 291.5f, 559, 29), 8.f, 1.3f);
         const auto infos = visibleEffects();
-        for (size_t k = 0; k < infos.size(); ++k) { drawCard(g, cardRect((int) k), *infos[k], true, true); drawLock(g, cardRect((int) k), infos[k]->id); drawStoreTag(g, cardRect((int) k), infos[k]->id); }
+        clampLib(); { juce::Graphics::ScopedSaveState ss(g); g.reduceClipRegion(libView().toNearestInt());
+        for (size_t k = 0; k < infos.size(); ++k) { const auto cr = cardRect((int) k); if (cr.getBottom() < libView().getY() || cr.getY() > libView().getBottom()) continue; drawCard(g, cr, *infos[k], true, true); drawLock(g, cr, infos[k]->id); drawStoreTag(g, cr, infos[k]->id); }
         drawAddCard(g, cardRect((int) infos.size()));
+        if (libMaxScroll() > 0.f) { const auto v = libView(); const float th = std::max(40.f, v.getHeight() * v.getHeight() / (v.getHeight() + libMaxScroll())); const float ty = v.getY() + (v.getHeight() - th) * (libScrollY / libMaxScroll()); g.setColour(pbui::orange.withAlpha(0.7f)); g.fillRoundedRectangle(v.getRight() - 9.f, ty, 5.f, th, 2.5f); } }
         if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(20.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? TR("Nenhum efeito aqui ainda.") : TR("Nenhum efeito."), pbui::kGrid.withTrimmedTop(260).withTrimmedLeft(150), juce::Justification::topLeft); }
         g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + TR(" efeito(s). Clique num efeito para colocar na cadeia (") + juce::String(board.count()) + "/" + juce::String(visibleSlots()) + TR(").  A cadeia cresce sozinha ate 12.  Efeito novo: use o cartao ADICIONAR EFEITO (plugin VST3 / AU), sem mexer no codigo."), 358, 760, 1260, 26, juce::Justification::centredLeft);
     }
@@ -657,7 +666,7 @@ private:
     }
     juce::uint32 lastAddTick = 0, highlightUntil = 0; int highlightSlot = -1;
     void pageChanged() { loadIcons(); closeEditor(); search.setVisible(page == 1); repaint(); }
-    void setCategory(int c) { category = c; if (page == 0) { page = 1; pendingSlot = -1; } pageChanged(); }
+    void setCategory(int c) { category = c; libScrollY = 0.f; if (page == 0) { page = 1; pendingSlot = -1; } pageChanged(); }
     void addEffect(const pb::EffectInfo& e) {
         const auto now = juce::Time::getMillisecondCounter(); if (now - lastAddTick < 600) return;     // um clique = um efeito (ignora cliques repetidos)
         int slot = -1; bool addedSlot = false; auto p = e.make();
