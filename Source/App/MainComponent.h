@@ -477,15 +477,11 @@ private:
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(lit ? 1.f : 0.45f);
             g.drawImage(im, r.reduced(2.f, 0.f), juce::RectanglePlacement::centred); return;
         }
-        const auto tc = pbui::tint(e.category);
-        juce::ColourGradient body(tc.darker(0.9f).brighter(0.10f), r.getX(), r.getY(), juce::Colour(0xff0c0d0e), r.getRight(), r.getBottom(), false);
-        g.setGradientFill(body); g.fillRoundedRectangle(r, 14.f); g.setColour(pbui::silver.withAlpha(0.6f)); g.drawRoundedRectangle(r.reduced(1.5f), 14.f, 2.5f);
-        const auto art = pbui::R(r.getX() + 6.f, r.getY() + 12.f, r.getWidth() - 12.f, r.getHeight() * 0.62f);
-        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f);
-        g.drawImage(im, art, juce::RectanglePlacement::centred);
-        g.setColour(pbui::text); g.setFont(juce::FontOptions(r.getWidth() * 0.095f, juce::Font::bold)); g.drawFittedText(juce::String(e.name), r.withTrimmedTop(r.getHeight() * 0.66f).removeFromTop(r.getHeight() * 0.16f).reduced(6, 0).toNearestInt(), juce::Justification::centred, 2, 0.8f);
-        if (!lit) { g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r, 14.f); }
-        if (library) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(14.f).withKerningFactor(0.1f)); g.drawText(TR("+ ADICIONAR"), r.withTrimmedTop(r.getHeight() - 8).translated(0, 14), juce::Justification::centred); }
+        // biblioteca: so o desenho do produto (sem moldura nem fundo), nome pequeno embaixo
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(lit ? 1.f : 0.5f);
+        g.drawImage(im, pbui::R(r.getX(), r.getY(), r.getWidth(), r.getHeight() * 0.80f).reduced(2.f), juce::RectanglePlacement::centred);
+        g.setColour(lit ? pbui::text : pbui::dim); g.setFont(juce::FontOptions(r.getWidth() * 0.088f, juce::Font::bold)); g.drawFittedText(juce::String(e.name), r.withTrimmedTop(r.getHeight() * 0.80f).removeFromTop(r.getHeight() * 0.17f).reduced(4, 0).toNearestInt(), juce::Justification::centred, 2, 0.8f);
+        g.setColour(pbui::orange); g.setFont(juce::FontOptions(14.f).withKerningFactor(0.1f)); g.drawText(TR("+ ADICIONAR"), r.withTrimmedTop(r.getHeight() - 8).translated(0, 14), juce::Justification::centred);
     }
     // Biblioteca com rolagem vertical: 9 colunas, linhas de 194; so o que cai dentro de libView() aparece e recebe clique.
     float libScrollY = 0.f;
