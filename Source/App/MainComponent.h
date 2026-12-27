@@ -441,10 +441,45 @@ private:
         def("vsd", BinaryData::Card_valvesolo_png, BinaryData::Card_valvesolo_pngSize); def("aurelio", BinaryData::Card_aurelio_png, BinaryData::Card_aurelio_pngSize);
         def("sustain", BinaryData::Card_sustain_png, BinaryData::Card_sustain_pngSize); def("valoria", BinaryData::Card_valoria_png, BinaryData::Card_valoria_pngSize); def("gate", BinaryData::Card_gate_png, BinaryData::Card_gate_pngSize); def("equalizer", BinaryData::Card_equalizer_png, BinaryData::Card_equalizer_pngSize); def("valve", BinaryData::Card_valve_png, BinaryData::Card_valve_pngSize); def("bass", BinaryData::Card_bass_png, BinaryData::Card_bass_pngSize); def("vocal", BinaryData::Card_vocal_png, BinaryData::Card_vocal_pngSize); def("prism", BinaryData::Card_prism_png, BinaryData::Card_prism_pngSize); def("aether", BinaryData::Card_aether_png, BinaryData::Card_aether_pngSize); def("chronos", BinaryData::Card_chronos_png, BinaryData::Card_chronos_pngSize);
 #endif
+        loadDotSkins();
         const auto dir = dataFile("x").getParentDirectory().getChildFile("icons"); dir.createDirectory();
         for (auto& e : pb::effects()) { const auto f = dir.getChildFile(iconName(e.id)); if (f.existsAsFile()) { auto im = juce::ImageFileFormat::loadFrom(f); if (im.isValid()) { icons[e.id] = im; builtinArt.erase(e.id); } } }
     }
     std::map<std::string, juce::Image> icons; std::set<std::string> builtinArt;
+    // Skins 3D dos 95 produtos ED AUDIO (Assets/DotSkins). Chave = nome sem o numero ("ed-audio-mini-1"); serve ao cartao da loja (store:<slug>) e ao plugin instalado (mesmo nome).
+    std::map<std::string, juce::Image> dotSkins;
+    static std::string skinKey(juce::String s) {
+        s = s.toLowerCase(); juce::String o; for (auto c : s) o << (juce::CharacterFunctions::isLetterOrDigit(c) ? juce::String::charToString(c) : juce::String("-"));
+        while (o.contains("--")) o = o.replace("--", "-"); o = o.trimCharactersAtStart("-").trimCharactersAtEnd("-");
+        if (o.startsWith("ed-audio-") && o.substring(9, 12).containsOnly("0123456789") && o.substring(12, 13) == "-") o = "ed-audio-" + o.substring(13);   // tira o numero do lote
+        return o.toStdString();
+    }
+    void loadDotSkins() {
+        dotSkins.clear();
+        for (int i = 0; i < BinaryData::namedResourceListSize; ++i) {
+            const juce::String orig = BinaryData::getNamedResourceOriginalFilename(BinaryData::namedResourceList[i]);
+            if (!orig.startsWith("ed-audio-") || !orig.endsWith(".png")) continue;
+            int n = 0; const char* d = BinaryData::getNamedResource(BinaryData::namedResourceList[i], n); if (!d) continue;
+            auto im = juce::ImageCache::getFromMemory(d, n); if (im.isValid()) dotSkins[skinKey(orig.upToLastOccurrenceOf(".", false, false))] = im;
+        }
+    }
+    const juce::Image* dotSkinFor(const pb::EffectInfo& e) const {
+        auto it = dotSkins.find(isStoreCard(e.id) ? skinKey(juce::String(e.id).fromFirstOccurrenceOf(":", false, false)) : skinKey(juce::String(e.name)));
+        if (it == dotSkins.end()) it = dotSkins.find(skinKey(juce::String(e.name)));
+        return it == dotSkins.end() ? nullptr : &it->second;
+    }
+    // Cartao com a skin 3D do produto: fundo escuro, imagem encaixada, nome embaixo; LED/pedal de pe ficam por conta da skin.
+    void drawSkinCard(juce::Graphics& g, pbui::R r, const pb::EffectInfo& e, const juce::Image& im, bool lit, bool library) {
+        const auto tc = pbui::tint(e.category);
+        juce::ColourGradient body(tc.darker(0.9f).brighter(0.10f), r.getX(), r.getY(), juce::Colour(0xff0c0d0e), r.getRight(), r.getBottom(), false);
+        g.setGradientFill(body); g.fillRoundedRectangle(r, 14.f); g.setColour(pbui::silver.withAlpha(0.6f)); g.drawRoundedRectangle(r.reduced(1.5f), 14.f, 2.5f);
+        const auto art = pbui::R(r.getX() + 6.f, r.getY() + 12.f, r.getWidth() - 12.f, r.getHeight() * 0.62f);
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f);
+        g.drawImage(im, art, juce::RectanglePlacement::centred);
+        g.setColour(pbui::text); g.setFont(juce::FontOptions(r.getWidth() * 0.095f, juce::Font::bold)); g.drawFittedText(juce::String(e.name), r.withTrimmedTop(r.getHeight() * 0.66f).removeFromTop(r.getHeight() * 0.16f).reduced(6, 0).toNearestInt(), juce::Justification::centred, 2, 0.8f);
+        if (!lit) { g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r, 14.f); }
+        if (library) { g.setColour(pbui::orange); g.setFont(juce::FontOptions(14.f).withKerningFactor(0.1f)); g.drawText(TR("+ ADICIONAR"), r.withTrimmedTop(r.getHeight() - 8).translated(0, 14), juce::Justification::centred); }
+    }
     // Biblioteca com rolagem vertical: 9 colunas, linhas de 194; so o que cai dentro de libView() aparece e recebe clique.
     float libScrollY = 0.f;
     static pbui::R libView() { return pbui::R(334.f, 344.f, 1258.f, 388.f); }
@@ -620,6 +655,7 @@ private:
 
     // Cartao de um pedal (biblioteca e slots): arte procedural no estilo da interface; LED aceso = ligado.
     void drawCard(juce::Graphics& g, pbui::R r, const pb::EffectInfo& e, bool lit, bool library = false) {
+        if (!icons.count(e.id)) if (const auto* sk = dotSkinFor(e)) { drawSkinCard(g, r, e, *sk, lit, library); return; }   // skin 3D do produto ED AUDIO (o icone do usuario em icons/ continua mandando)
         if (auto it = icons.find(e.id); it != icons.end()) {   // arte do usuario: so o LED e desenhado por cima (o pedal de pe ja esta na arte)
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(1.f); g.drawImage(it->second, r);
             if (!lit) { g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r, 14.f); }
