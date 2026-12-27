@@ -1,4 +1,5 @@
 #pragma once
+#include "SkinAmp.h"
 #include "ProductVersions.h"
 #include "I18n.h"
 // PEDAL BOARD - janela "ED AUDIO ": pagina PEDALBOARD (cadeia de 6 slots, snapshots) e pagina EFFECTS LIBRARY.
@@ -352,6 +353,7 @@ public:
     void slotsForTest(int n, int fill) { nSlotsUi = n; int k = 0; for (auto& e : pb::effects()) { if (k >= fill) break; board.insert(k == 0 ? 0 : (k == 1 ? n - 1 : 3), e.make()); ++k; } }
     void insertForTest(const juce::String& id, int slot) { if (auto* e = pb::findEffect(id)) board.insert(slot, e->make()); }
     void openEditorForTest(int slot) { openEditor(slot); }
+    void skinTest(const juce::String& slug) { skinEditorForTest(slug); }
     void pickerForTest(const juce::File& dir) { pbui::FilePicker::Options o; o.title = TR("Escolha a m\xc3\xbasica ou \xc3\xa1udio de refer\xc3\xaancia"); o.patterns = "*.mp3;*.wav;*.flac;*.aif;*.aiff;*.aifc;*.ogg"; o.start = dir; pickFileOverlay(o, nullptr); }
     void downloadForTest() { if (strip) strip->testDownload(); }
     void takesForTest(const std::vector<juce::File>& wavs, bool ask) { if (!strip) return; for (auto& f : wavs) strip->testImport(f); strip->testOpenTakes(ask); }
@@ -447,7 +449,7 @@ private:
     }
     std::map<std::string, juce::Image> icons; std::set<std::string> builtinArt;
     // Skins 3D dos 95 produtos ED AUDIO (Assets/DotSkins). Chave = nome sem o numero ("ed-audio-mini-1"); serve ao cartao da loja (store:<slug>) e ao plugin instalado (mesmo nome).
-    std::map<std::string, juce::Image> dotSkins;
+    std::map<std::string, juce::Image> dotSkins; std::map<std::string, juce::String> dotLayouts;   // dotLayouts: posicao dos knobs/chaves pintados (editor pele ampliada)
     static std::string skinKey(juce::String s) {
         s = s.toLowerCase(); juce::String o; for (auto c : s) o << (juce::CharacterFunctions::isLetterOrDigit(c) ? juce::String::charToString(c) : juce::String("-"));
         while (o.contains("--")) o = o.replace("--", "-"); o = o.trimCharactersAtStart("-").trimCharactersAtEnd("-");
@@ -455,11 +457,12 @@ private:
         return o.toStdString();
     }
     void loadDotSkins() {
-        dotSkins.clear();
+        dotSkins.clear(); dotLayouts.clear();
         for (int i = 0; i < BinaryData::namedResourceListSize; ++i) {
             const juce::String orig = BinaryData::getNamedResourceOriginalFilename(BinaryData::namedResourceList[i]);
-            if (!orig.startsWith("ed-audio-") || !orig.endsWith(".png")) continue;
+            if (!orig.startsWith("ed-audio-") || !(orig.endsWith(".png") || orig.endsWith(".json"))) continue;
             int n = 0; const char* d = BinaryData::getNamedResource(BinaryData::namedResourceList[i], n); if (!d) continue;
+            if (orig.endsWith(".json")) { dotLayouts[skinKey(orig.upToLastOccurrenceOf(".", false, false))] = juce::String::fromUTF8(d, n); continue; }
             auto im = juce::ImageCache::getFromMemory(d, n); if (im.isValid()) dotSkins[skinKey(orig.upToLastOccurrenceOf(".", false, false))] = im;
         }
     }
@@ -470,6 +473,10 @@ private:
     }
     // Cartao com a skin 3D do produto: fundo escuro, imagem encaixada, nome embaixo; LED/pedal de pe ficam por conta da skin.
     void drawSkinCard(juce::Graphics& g, pbui::R r, const pb::EffectInfo& e, const juce::Image& im, bool lit, bool library) {
+        if (!library) {   // cadeia (PEDALBOARD CONSTRUCTION): so o desenho do amp, sem moldura nem fundo, nitido
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::white); g.setOpacity(lit ? 1.f : 0.45f);
+            g.drawImage(im, r.reduced(2.f, 0.f), juce::RectanglePlacement::centred); return;
+        }
         const auto tc = pbui::tint(e.category);
         juce::ColourGradient body(tc.darker(0.9f).brighter(0.10f), r.getX(), r.getY(), juce::Colour(0xff0c0d0e), r.getRight(), r.getBottom(), false);
         g.setGradientFill(body); g.fillRoundedRectangle(r, 14.f); g.setColour(pbui::silver.withAlpha(0.6f)); g.drawRoundedRectangle(r.reduced(1.5f), 14.f, 2.5f);
@@ -893,6 +900,18 @@ private:
         m.addItem(1, "Editar"); m.addItem(2, p->bypass.load() ? "Ligar" : "Desligar"); m.addSeparator(); m.addItem(3, TR("Mover para a esquerda"), slot > 0); m.addItem(4, TR("Mover para a direita"), slot < 5); m.addSeparator(); m.addItem(5, TR("Remover da cadeia"));
         m.showMenuAsync(juce::PopupMenu::Options(), [this, slot](int id) { if (id == 1) openEditor(slot); else if (id == 2) toggleBypass(slot); else if (id == 3) { board.swapSlots(slot, slot - 1); repaint(); } else if (id == 4) { board.swapSlots(slot, slot + 1); repaint(); } else if (id == 5) removeSlot(slot); });
     }
+    std::unique_ptr<pbskin::SkinAmpEditor> makeSkinEditor(pb::Pedal& p) {
+        const auto key = skinKey(juce::String(p.name())); const auto si = dotSkins.find(key); const auto li = dotLayouts.find(key); if (si == dotSkins.end() || li == dotLayouts.end()) return nullptr;
+        pbskin::Layout L; if (!pbskin::Layout::parse(li->second, L)) return nullptr;
+        return std::make_unique<pbskin::SkinAmpEditor>(p, si->second, std::move(L));
+    }
+    std::unique_ptr<pb::Pedal> testPedal;
+    void skinEditorForTest(const juce::String& slug) {   // verificacao visual (Linux): abre o editor pele ampliada com um pedal de teste
+        const auto key = skinKey(slug); const auto li = dotLayouts.find(key); if (li == dotLayouts.end()) return; pbskin::Layout L; if (!pbskin::Layout::parse(li->second, L)) return;
+        testPedal = std::make_unique<pbskin::LayoutTestPedal>(L, juce::String(slug).toUpperCase().replace("-", " ").toStdString()); closeEditor();
+        auto ed = makeSkinEditor(*testPedal); if (!ed) return; const double asp = ed->aspect();
+        editor = std::make_unique<NativeFrame>(*testPedal, juce::String(testPedal->name()) + "  -  SLOT 1", std::move(ed), asp, [] {}); editorBounds = { 16, 112, 1592, 840 }; addAndMakeVisible(*editor); resized(); search.setVisible(false);
+    }
     void openEditor(int slot) {
         auto* p = board.pedal(slot); if (!p) return;
         if (locked(p->id())) { openStore(p->id()); return; }   // travado: nao abre o painel (nem pelo clique no pedal, nem pelo menu Editar); abre a compra
@@ -938,7 +957,9 @@ private:
             editorBounds = { 16, 112, 1592, 840 };
         } else
 #endif
-        {                                                      // efeitos externos (plugins)
+        if (auto skinEd = makeSkinEditor(*p)) {                 // amp/cabecote/caixa/microfone ED AUDIO: a skin ampliada com os controles pintados funcionando
+            const double asp = skinEd->aspect(); editor = std::make_unique<NativeFrame>(*p, title, std::move(skinEd), asp, closer); editorBounds = { 16, 112, 1592, 840 };
+        } else {                                               // efeitos externos (plugins)
             editor = std::make_unique<pbui::PedalEditor>(*p, title, closer); editorBounds = { 362, 140, 1270, 590 };
         }
         addAndMakeVisible(*editor); resized(); search.setVisible(false);

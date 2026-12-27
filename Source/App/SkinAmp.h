@@ -1,0 +1,116 @@
+#pragma once
+// PEDAL BOARD - editor "pele ampliada" dos amps/cabecotes/caixas/microfones ED AUDIO: a skin 3D do produto ocupa a janela inteira (responsiva)
+// e os controles pintados nela viram controles de verdade (knobs giram, chaves viram, LED acende). O layout (posicao de cada knob/chave e o
+// angulo do ponteiro pintado) vem de Assets/DotSkins/<produto>.json, na mesma escala da imagem; o parametro e achado pelo NOME impresso na skin.
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <deque>
+#include <functional>
+#include "Board/Pedal.h"
+
+namespace pbskin {
+
+inline juce::String normName(const juce::String& s) { juce::String o; for (auto c : s.toLowerCase()) if (juce::CharacterFunctions::isLetterOrDigit(c)) o << juce::String::charToString(c); return o; }
+
+struct Knob { juce::String name; float x = 0, y = 0, r = 0, a0 = 0; int idx = -1; };
+struct Sw { juce::String name; float x = 0, y = 0, w = 0, h = 0; bool painted = false; float lx = 0, ly = 0, lr = 0; bool hasLed = false; int idx = -1; bool isPower = false; };
+struct Layout {
+    float w = 0, h = 0; std::vector<Knob> knobs; std::vector<Sw> sws;
+    static bool parse(const juce::String& json, Layout& out) {
+        const auto v = juce::JSON::parse(json); if (!v.isObject()) return false;
+        out.w = (float) (double) v["w"]; out.h = (float) (double) v["h"]; if (out.w <= 0 || out.h <= 0) return false;
+        if (auto* ks = v["knobs"].getArray()) for (auto& k : *ks) { Knob o; o.name = k["name"].toString(); o.x = (float) (double) k["x"]; o.y = (float) (double) k["y"]; o.r = (float) (double) k["r"]; o.a0 = (float) (double) k["a0"]; out.knobs.push_back(o); }
+        if (auto* ss = v["switches"].getArray()) for (auto& s : *ss) { Sw o; o.name = s["name"].toString(); o.x = (float) (double) s["x"]; o.y = (float) (double) s["y"]; o.w = (float) (double) s["w"]; o.h = (float) (double) s["h"]; o.painted = (int) s["painted"] != 0;
+            if (s["led"].isObject()) { o.hasLed = true; o.lx = (float) (double) s["led"]["x"]; o.ly = (float) (double) s["led"]["y"]; o.lr = (float) (double) s["led"]["r"]; } out.sws.push_back(o); }
+        return true;
+    }
+};
+
+class SkinAmpEditor : public juce::Component, private juce::Timer {
+public:
+    SkinAmpEditor(pb::Pedal& p, juce::Image skinImage, Layout lay) : pedal(p), skin(std::move(skinImage)), L(std::move(lay)) {
+        for (auto& k : L.knobs) k.idx = find(k.name);
+        for (auto& s : L.sws) { s.idx = find(s.name); s.isPower = s.idx < 0 && normName(s.name) == "power"; }
+        seen = pedal.version(); startTimerHz(12); setWantsKeyboardFocus(false);
+    }
+    float aspect() const { return L.w / L.h; }
+    int unmatched() const { int n = 0; for (auto& k : L.knobs) n += k.idx < 0; for (auto& s : L.sws) n += (s.idx < 0 && !s.isPower); return n; }
+
+    void paint(juce::Graphics& g) override {
+        const auto T = toScreen(); g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setColour(juce::Colours::black);
+        g.drawImageTransformed(skin, T);   // skin inteira, nitida, sem moldura
+        const float s = scale();
+        for (auto& k : L.knobs) {
+            if (k.idx < 0) continue;
+            const float delta = (-135.f + 270.f * norm(k.idx)) - k.a0; const auto c = pt(k.x, k.y); const float rad = k.r * s;
+            juce::Graphics::ScopedSaveState ss(g); juce::Path cp; cp.addEllipse(c.x - rad, c.y - rad, rad * 2, rad * 2); g.reduceClipRegion(cp);
+            g.drawImageTransformed(skin, T.followedBy(juce::AffineTransform::rotation(juce::degreesToRadians(delta), c.x, c.y)));   // o disco do knob gira com o ponteiro pintado
+        }
+        for (auto& sw : L.sws) {
+            const bool on = swState(sw); const bool flip = (sw.idx >= 0 || sw.isPower) && on != sw.painted;
+            if (flip) {   // chave na posicao oposta da pintada: gira o retangulo 180 graus
+                const auto c = pt(sw.x + sw.w / 2, sw.y + sw.h / 2); const auto rc = juce::Rectangle<float>(pt(sw.x, sw.y), pt(sw.x + sw.w, sw.y + sw.h));
+                juce::Graphics::ScopedSaveState ss(g); g.reduceClipRegion(rc.toNearestInt()); g.drawImageTransformed(skin, T.followedBy(juce::AffineTransform::rotation(juce::MathConstants<float>::pi, c.x, c.y)));
+            }
+            if (sw.hasLed) {
+                const auto c = pt(sw.lx, sw.ly); const float rad = sw.lr * s;
+                if (on) { juce::ColourGradient gl(juce::Colour(0xffffd27a).withAlpha(0.95f), c.x, c.y, juce::Colour(0xffff8a1f).withAlpha(0.f), c.x + rad * 2.2f, c.y, true); g.setGradientFill(gl); g.fillEllipse(c.x - rad * 2.2f, c.y - rad * 2.2f, rad * 4.4f, rad * 4.4f); }
+                else if (sw.painted) { g.setColour(juce::Colour(0xff2a2420)); g.fillEllipse(c.x - rad * 0.9f, c.y - rad * 0.9f, rad * 1.8f, rad * 1.8f); }
+            }
+        }
+        if (drag >= 0 && drag < (int) L.knobs.size()) {   // valor do knob enquanto gira
+            auto& k = L.knobs[(size_t) drag]; const auto c = pt(k.x, k.y); const auto txt = valueText(k.idx); const float fs = std::max(14.f, k.r * s * 0.8f);
+            const auto box = juce::Rectangle<float>(fs * 0.62f * (float) txt.length() + 16.f, fs + 8.f).withCentre({ c.x, c.y - k.r * s - fs });
+            g.setColour(juce::Colour(0xe6101010)); g.fillRoundedRectangle(box, 6.f); g.setColour(juce::Colour(0xffffd27a)); g.setFont(juce::FontOptions(fs, juce::Font::bold)); g.drawText(txt, box, juce::Justification::centred);
+        }
+    }
+    int knobAt(juce::Point<float> p) const { int best = -1; float bd = 1e9f; for (size_t i = 0; i < L.knobs.size(); ++i) { auto& k = L.knobs[i]; if (k.idx < 0) continue; const float d = p.getDistanceFrom(pt(k.x, k.y)); if (d <= k.r * scale() * 1.35f && d < bd) { bd = d; best = (int) i; } } return best; }
+    int swAt(juce::Point<float> p) const { for (size_t i = 0; i < L.sws.size(); ++i) { auto& s = L.sws[i]; if ((s.idx >= 0 || s.isPower) && juce::Rectangle<float>(pt(s.x, s.y), pt(s.x + s.w, s.y + s.h)).expanded(6.f).contains(p)) return (int) i; } return -1; }
+    void mouseDown(const juce::MouseEvent& e) override {
+        const auto p = e.position; const int si = swAt(p);
+        if (si >= 0) { toggle(L.sws[(size_t) si]); repaint(); return; }
+        drag = knobAt(p); if (drag >= 0) { dragStart = norm(L.knobs[(size_t) drag].idx); setMouseCursor(juce::MouseCursor::NoCursor); } repaint();
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (drag < 0) return; const float sens = e.mods.isShiftDown() ? 900.f : 220.f;
+        setNorm(L.knobs[(size_t) drag].idx, dragStart - (float) e.getDistanceFromDragStartY() / sens + (float) e.getDistanceFromDragStartX() / (sens * 2.f)); repaint();
+    }
+    void mouseUp(const juce::MouseEvent&) override { drag = -1; setMouseCursor(juce::MouseCursor::NormalCursor); repaint(); }
+    void mouseDoubleClick(const juce::MouseEvent& e) override { const int k = knobAt(e.position); if (k >= 0) { const int i = L.knobs[(size_t) k].idx; pedal.set(i, pedal.desc(i).def); repaint(); } }
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { const int k = knobAt(e.position); if (k >= 0) { const int i = L.knobs[(size_t) k].idx; setNorm(i, norm(i) + w.deltaY * 0.25f); repaint(); } }
+    void mouseMove(const juce::MouseEvent& e) override { setMouseCursor(knobAt(e.position) >= 0 || swAt(e.position) >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+
+private:
+    float scale() const { return std::min(getWidth() / L.w, getHeight() / L.h); }
+    juce::Point<float> origin() const { const float s = scale(); return { (getWidth() - L.w * s) / 2.f, (getHeight() - L.h * s) / 2.f }; }
+    juce::Point<float> pt(float x, float y) const { const auto o = origin(); const float s = scale(); return { o.x + x * s, o.y + y * s }; }
+    juce::AffineTransform toScreen() const { const float s = scale() * L.w / (float) skin.getWidth(); const auto o = origin(); return juce::AffineTransform::scale(s).translated(o.x, o.y); }
+    int find(const juce::String& name) const {
+        const auto n = normName(name); int best = -1;
+        for (int i = 0; i < pedal.numParams(); ++i) { const auto pn = normName(pedal.desc(i).name); if (pn == n) return i; if (best < 0 && n.length() > 3 && pn.length() > 3 && (pn.contains(n) || n.contains(pn)) && !(n.contains("notch") != pn.contains("notch"))) best = i; }
+        return best;
+    }
+    float norm(int i) const { const auto& d = pedal.desc(i); return d.hi > d.lo ? juce::jlimit(0.f, 1.f, (pedal.get(i) - d.lo) / (d.hi - d.lo)) : 0.f; }
+    void setNorm(int i, float n) { const auto& d = pedal.desc(i); pedal.set(i, d.lo + juce::jlimit(0.f, 1.f, n) * (d.hi - d.lo)); }
+    bool swState(const Sw& s) const { return s.idx >= 0 ? pedal.get(s.idx) >= 0.5f : (s.isPower ? !pedal.bypass.load() : s.painted); }
+    void toggle(const Sw& s) { if (s.idx >= 0) pedal.set(s.idx, pedal.get(s.idx) >= 0.5f ? 0.f : 1.f); else if (s.isPower) pedal.bypass.store(!pedal.bypass.load()); }
+    juce::String valueText(int i) const { const auto& d = pedal.desc(i); const float v = pedal.get(i); if (d.kind == pb::Kind::Choice) { auto o = juce::StringArray::fromTokens(d.choices, "|", ""); return o[(int) v]; }
+        if (std::strcmp(d.unit, "%") == 0 && d.hi == 100.f) return juce::String(v / 10.f, 1); return juce::String(v, 1) + (d.unit[0] ? juce::String(" ") + d.unit : juce::String()); }
+    void timerCallback() override { if (pedal.version() != seen) { seen = pedal.version(); repaint(); } }
+    pb::Pedal& pedal; juce::Image skin; Layout L; int drag = -1; float dragStart = 0; uint32_t seen = 0;
+};
+
+// Pedal de teste (so para a verificacao visual no Linux, onde nao da para carregar o plugin): cria um parametro por controle do layout.
+class LayoutTestPedal : public pb::Pedal {
+public:
+    LayoutTestPedal(const Layout& L, std::string n) : nm(std::move(n)) {
+        std::vector<pb::ParamDesc> d; auto add = [&](const juce::String& s, bool tog) { names.push_back(s.toStdString()); ids.push_back("t" + std::to_string(ids.size()));
+            d.push_back({ ids.back().c_str(), names.back().c_str(), 0.f, tog ? 1.f : 100.f, tog ? 0.f : 50.f, tog ? pb::Kind::Toggle : pb::Kind::Continuous, "", tog ? "" : "%" }); };
+        for (auto& k : L.knobs) add(k.name, false); for (auto& s : L.sws) if (normName(s.name) != "power") add(s.name, true);
+        define(std::move(d)); int i = 0; for (auto& k : L.knobs) { set(i, 50.f + 40.f * (float) std::sin(i * 1.7)); ++i; }
+    }
+    const char* name() const override { return nm.c_str(); } const char* id() const override { return "layouttest"; }
+    void prepare(double, int) override {} void process(float*, float*, int) noexcept override {}
+private:
+    std::string nm; std::deque<std::string> names, ids;
+};
+} // namespace pbskin

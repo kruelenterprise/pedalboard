@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(PEDALBOARD VERSION 0.5.9)
+project(PEDALBOARD VERSION 0.5.10)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -143,7 +143,7 @@ endif()
 option(PEDALBOARD_BUILD_APP "Compila o app PEDAL BOARD" ${_default_app})
 if(PEDALBOARD_BUILD_APP)
   # Imagens do app e das interfaces dos produtos (SUSTAIN e VALORIA), vindas dos submodulos. Nomes de arquivo nao colidem.
-  file(GLOB PB_DOT_SKINS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Assets/DotSkins/*.png)   # skins 3D dos 95 produtos ED AUDIO (cartoes da biblioteca)
+  file(GLOB PB_DOT_SKINS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Assets/DotSkins/*.png ${CMAKE_CURRENT_SOURCE_DIR}/Assets/DotSkins/*.json)   # skins 3D dos 95 produtos ED AUDIO (cartoes da biblioteca)
   if(PEDALBOARD_BUILTIN_EFFECTS)
     juce_add_binary_data(pedalboard_skin SOURCES ${PB_DOT_SKINS} Assets/BronzeInterface.png Assets/PedalboardSkin.png Assets/LibrarySkin.png Assets/Card_valvesolo.png Assets/Card_aurelio.png Assets/Card_sustain.png Assets/Card_valoria.png Assets/Card_gate.png Assets/Card_equalizer.png Assets/Card_valve.png Assets/Card_bass.png Assets/Card_vocal.png Assets/Card_prism.png Assets/Card_aether.png Assets/Card_chronos.png external/reverb/Assets/AetherMain.png external/reverb/Assets/AetherEngines.png external/reverb/Assets/AetherAcoustic.png external/reverb/Assets/AetherConvolution.png external/chorus/Assets/PrismSkin.png external/chorus/Assets/EdLogo.png external/chorus/Assets/PrismVoices.png external/chorus/Assets/PrismModulation.png external/chorus/Assets/PrismSpectral.png external/chorus/Assets/PrismSpatial.png external/delay/Assets/skins/chronos_0.jpg external/delay/Assets/skins/chronos_1.jpg external/delay/Assets/skins/chronos_2.jpg external/delay/Assets/skins/chronos_3.jpg external/delay/Assets/skins/chronos_4.jpg external/delay/Assets/skins/chronos_5.jpg external/delay/Assets/skins/chronos_6.jpg external/delay/Assets/skins/chronos_7.jpg
     external/sustain/Assets/SustainSkin.png external/sustain/Assets/SustainCap.png external/noisegate/Assets/GateSkin.png external/equalizer/Assets/EqSkin.png external/guitarpreamp/Assets/ValveSkin.png external/guitarpreamp/Assets/CircuitSkin.png external/guitarpreamp/Assets/HarmonicsSkin.png external/guitarpreamp/Assets/AnalyzerSkin.png external/guitarpreamp/Assets/MorphSkin.png external/basspreamp/Assets/BassPreampSkin.png external/basspreamp/Assets/BassCircuitSkin.png external/basspreamp/Assets/BassHarmonicsSkin.png external/basspreamp/Assets/BassMorphSkin.png external/basspreamp/Assets/BassAnalyzerSkin.png external/vocalpreamp/Assets/VocalPreampSkin.png external/vocalpreamp/Assets/VocalCircuitSkin.png external/vocalpreamp/Assets/VocalHarmonicsSkin.png external/vocalpreamp/Assets/VocalDynamicsSkin.png external/vocalpreamp/Assets/VocalMorphSkin.png external/vocalpreamp/Assets/VocalAnalyzerSkin.png
