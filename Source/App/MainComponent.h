@@ -905,7 +905,7 @@ private:
     void skinEditorForTest(const juce::String& slug) {   // verificacao visual (Linux): abre o editor pele ampliada com um pedal de teste
         const auto key = skinKey(slug); const auto li = dotLayouts.find(key); if (li == dotLayouts.end()) return; pbskin::Layout L; if (!pbskin::Layout::parse(li->second, L)) return;
         testPedal = std::make_unique<pbskin::LayoutTestPedal>(L, juce::String(slug).toUpperCase().replace("-", " ").toStdString()); closeEditor();
-        auto ed = makeSkinEditor(*testPedal); if (!ed) return; const double asp = ed->aspect();
+        auto ed = makeSkinEditor(*testPedal); if (!ed) return; ed->openMoreForTest(); const double asp = ed->aspect();
         editor = std::make_unique<NativeFrame>(*testPedal, juce::String(testPedal->name()) + "  -  SLOT 1", std::move(ed), asp, [] {}); editorBounds = { 16, 112, 1592, 840 }; addAndMakeVisible(*editor); resized(); search.setVisible(false);
     }
     void openEditor(int slot) {

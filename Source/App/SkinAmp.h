@@ -4,6 +4,8 @@
 // angulo do ponteiro pintado) vem de Assets/DotSkins/<produto>.json, na mesma escala da imagem; o parametro e achado pelo NOME impresso na skin.
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <deque>
+#include <set>
+#include <memory>
 #include <functional>
 #include "Board/Pedal.h"
 
@@ -31,8 +33,21 @@ public:
         for (auto& k : L.knobs) k.idx = find(k.name);
         for (auto& s : L.sws) { s.idx = find(s.name); s.isPower = s.idx < 0 && normName(s.name) == "power"; }
         seen = pedal.version(); startTimerHz(12); setWantsKeyboardFocus(false);
+        std::set<int> used; for (auto& k : L.knobs) used.insert(k.idx); for (auto& s : L.sws) used.insert(s.idx);
+        for (int i = 0; i < pedal.numParams(); ++i) if (!used.count(i)) extra.push_back(i);
+        if (!extra.empty()) {   // chaves/listas que a skin nao tem desenhadas como knob (CHANNEL, LIMITER, ...): painel "MAIS CONTROLES"
+            more.setButtonText("MORE CONTROLS"); more.setClickingTogglesState(true); more.onClick = [this] { panel.setVisible(more.getToggleState()); resized(); }; addAndMakeVisible(more);
+            for (int i : extra) rows.push_back(std::make_unique<Row>(pedal, i)); for (auto& r : rows) panel.addAndMakeVisible(*r); addChildComponent(panel);
+        }
+    }
+    void resized() override {
+        if (extra.empty()) return;
+        more.setBounds(getWidth() - 150, 6, 144, 28);
+        const int rh = 34, w = 330, h = (int) rows.size() * rh + 16; panel.setBounds(getWidth() - w - 6, 40, w, std::min(h, getHeight() - 50));
+        for (size_t i = 0; i < rows.size(); ++i) rows[i]->setBounds(8, 8 + (int) i * rh, w - 16, rh - 4);
     }
     float aspect() const { return L.w / L.h; }
+    void openMoreForTest() { if (!extra.empty()) { more.setToggleState(true, juce::dontSendNotification); panel.setVisible(true); resized(); } }
     int unmatched() const { int n = 0; for (auto& k : L.knobs) n += k.idx < 0; for (auto& s : L.sws) n += (s.idx < 0 && !s.isPower); return n; }
 
     void paint(juce::Graphics& g) override {
@@ -95,7 +110,21 @@ private:
     void toggle(const Sw& s) { if (s.idx >= 0) pedal.set(s.idx, pedal.get(s.idx) >= 0.5f ? 0.f : 1.f); else if (s.isPower) pedal.bypass.store(!pedal.bypass.load()); }
     juce::String valueText(int i) const { const auto& d = pedal.desc(i); const float v = pedal.get(i); if (d.kind == pb::Kind::Choice) { auto o = juce::StringArray::fromTokens(d.choices, "|", ""); return o[(int) v]; }
         if (std::strcmp(d.unit, "%") == 0 && d.hi == 100.f) return juce::String(v / 10.f, 1); return juce::String(v, 1) + (d.unit[0] ? juce::String(" ") + d.unit : juce::String()); }
-    void timerCallback() override { if (pedal.version() != seen) { seen = pedal.version(); repaint(); } }
+    void timerCallback() override { if (pedal.version() != seen) { seen = pedal.version(); repaint(); for (auto& r : rows) r->refresh(); } }
+    struct Row : public juce::Component {
+        Row(pb::Pedal& p, int i) : pedal(p), idx(i) {
+            const auto& d = p.desc(i); lab.setText(d.name, juce::dontSendNotification); lab.setColour(juce::Label::textColourId, juce::Colour(0xfff0e6d8)); lab.setFont(juce::FontOptions(14.f, juce::Font::bold)); addAndMakeVisible(lab);
+            if (d.kind == pb::Kind::Continuous) { sl.setSliderStyle(juce::Slider::LinearHorizontal); sl.setTextBoxStyle(juce::Slider::TextBoxRight, false, 52, 22); sl.setRange(d.lo, d.hi); sl.onValueChange = [this] { pedal.set(idx, (float) sl.getValue()); }; addAndMakeVisible(sl); }
+            else if (d.kind == pb::Kind::Toggle) { tg.onClick = [this] { pedal.set(idx, tg.getToggleState() ? 1.f : 0.f); }; addAndMakeVisible(tg); }
+            else { auto o = juce::StringArray::fromTokens(d.choices, "|", ""); for (int k = 0; k < o.size(); ++k) cb.addItem(o[k], k + 1); cb.onChange = [this] { pedal.set(idx, (float) (cb.getSelectedId() - 1)); }; addAndMakeVisible(cb); }
+            refresh();
+        }
+        void refresh() { const auto& d = pedal.desc(idx); const float v = pedal.get(idx); if (d.kind == pb::Kind::Continuous) { if (!sl.isMouseButtonDown()) sl.setValue(v, juce::dontSendNotification); } else if (d.kind == pb::Kind::Toggle) tg.setToggleState(v >= 0.5f, juce::dontSendNotification); else cb.setSelectedId((int) v + 1, juce::dontSendNotification); }
+        void resized() override { auto r = getLocalBounds(); lab.setBounds(r.removeFromLeft(118)); sl.setBounds(r); tg.setBounds(r); cb.setBounds(r.reduced(0, 2)); }
+        pb::Pedal& pedal; int idx; juce::Label lab; juce::Slider sl; juce::ToggleButton tg; juce::ComboBox cb;
+    };
+    struct Panel : public juce::Component { void paint(juce::Graphics& g) override { g.setColour(juce::Colour(0xf2101112)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 10.f); g.setColour(juce::Colour(0xffe8a24a)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.f), 10.f, 1.5f); } } panel;
+    std::vector<int> extra; std::vector<std::unique_ptr<Row>> rows; juce::TextButton more;
     pb::Pedal& pedal; juce::Image skin; Layout L; int drag = -1; float dragStart = 0; uint32_t seen = 0;
 };
 
@@ -106,11 +135,12 @@ public:
         std::vector<pb::ParamDesc> d; auto add = [&](const juce::String& s, bool tog) { names.push_back(s.toStdString()); ids.push_back("t" + std::to_string(ids.size()));
             d.push_back({ ids.back().c_str(), names.back().c_str(), 0.f, tog ? 1.f : 100.f, tog ? 0.f : 50.f, tog ? pb::Kind::Toggle : pb::Kind::Continuous, "", tog ? "" : "%" }); };
         for (auto& k : L.knobs) add(k.name, false); for (auto& s : L.sws) if (normName(s.name) != "power") add(s.name, true);
+        names.push_back("Channel"); ids.push_back("tch"); chs = "Clean|Drive"; d.push_back({ ids.back().c_str(), names.back().c_str(), 0.f, 1.f, 0.f, pb::Kind::Choice, chs.c_str(), "" });
         define(std::move(d)); int i = 0; for (auto& k : L.knobs) { set(i, 50.f + 40.f * (float) std::sin(i * 1.7)); ++i; }
     }
     const char* name() const override { return nm.c_str(); } const char* id() const override { return "layouttest"; }
     void prepare(double, int) override {} void process(float*, float*, int) noexcept override {}
 private:
-    std::string nm; std::deque<std::string> names, ids;
+    std::string nm, chs; std::deque<std::string> names, ids;
 };
 } // namespace pbskin
