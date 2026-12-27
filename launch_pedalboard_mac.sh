@@ -16,6 +16,9 @@ APP_EXISTENTE="$(find build -name 'ED Pedal Board.app' -path '*Release*' 2>/dev/
 if [ "$MODE" != "--update" ] && [ -n "$APP_EXISTENTE" ]; then
   NOVA=0
   if ( git fetch -q origin ) >/dev/null 2>&1 && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then NOVA=1; fi
+  # Tambem e "nova" quando o codigo local mudou depois da ultima compilacao (ex.: git pull sem compilar, compilacao interrompida):
+  # o app que esta em build/ so vale se foi compilado EXATAMENTE deste codigo (build/.stamp). Antes abria uma versao antiga (0.5.7).
+  if [ "$(cat build/.stamp 2>/dev/null || true)" != "$(git rev-parse HEAD; git submodule status | awk '{print $1}')" ]; then NOVA=1; fi
   if [ "$NOVA" = 0 ]; then open "$APP_EXISTENTE"; exit 0; fi
 fi
 
