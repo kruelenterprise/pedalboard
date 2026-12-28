@@ -38,15 +38,16 @@ public:
         if (!extra.empty()) {   // chaves/listas que a skin nao tem desenhadas como knob (CHANNEL, LIMITER, ...): painel "MAIS CONTROLES"
             more.setButtonText("MORE CONTROLS"); more.setClickingTogglesState(true); more.onClick = [this] { panel.setVisible(more.getToggleState()); resized(); }; addAndMakeVisible(more);
             for (int i : extra) rows.push_back(std::make_unique<Row>(pedal, i)); for (auto& r : rows) panel.addAndMakeVisible(*r); addChildComponent(panel);
+            if (L.knobs.empty() && L.sws.empty()) { more.setVisible(false); panel.setVisible(true); resized(); }   // skin sem layout de knobs: o painel fica sempre aberto
         }
     }
     void resized() override {
         if (extra.empty()) return;
         more.setBounds(getWidth() - 150, 6, 144, 28);
-        const int rh = 34, w = 330, h = (int) rows.size() * rh + 16; panel.setBounds(getWidth() - w - 6, 40, w, std::min(h, getHeight() - 50));
+        const int rh = 34, w = fixedPanel() ? panelW() : 330, h = (int) rows.size() * rh + 16; panel.setBounds(getWidth() - w - 6, fixedPanel() ? std::max(6, (getHeight() - h) / 2) : 40, w, std::min(h, getHeight() - 50));
         for (size_t i = 0; i < rows.size(); ++i) rows[i]->setBounds(8, 8 + (int) i * rh, w - 16, rh - 4);
     }
-    float aspect() const { return L.w / L.h; }
+    float aspect() const { return L.w / L.h + (L.knobs.empty() && L.sws.empty() ? 0.42f : 0.f); }   // sem layout de knobs: reserva a coluna do painel de controles (0,42 x altura)
     void openMoreForTest() { if (!extra.empty()) { more.setToggleState(true, juce::dontSendNotification); panel.setVisible(true); resized(); } }
     int unmatched() const { int n = 0; for (auto& k : L.knobs) n += k.idx < 0; for (auto& s : L.sws) n += (s.idx < 0 && !s.isPower); return n; }
 
@@ -95,8 +96,11 @@ public:
     void mouseMove(const juce::MouseEvent& e) override { setMouseCursor(knobAt(e.position) >= 0 || swAt(e.position) >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
 
 private:
-    float scale() const { return std::min(getWidth() / L.w, getHeight() / L.h); }
-    juce::Point<float> origin() const { const float s = scale(); return { (getWidth() - L.w * s) / 2.f, (getHeight() - L.h * s) / 2.f }; }
+    int panelW() const { return std::max(300, (int) (0.42f * (float) getHeight())); }
+    int areaW() const { return fixedPanel() ? getWidth() - panelW() - 12 : getWidth(); }   // skin sem layout de knobs: a arte fica a esquerda e o painel de controles a direita
+    bool fixedPanel() const { return !extra.empty() && L.knobs.empty() && L.sws.empty(); }
+    float scale() const { return std::min(areaW() / L.w, getHeight() / L.h); }
+    juce::Point<float> origin() const { const float s = scale(); return { (areaW() - L.w * s) / 2.f, (getHeight() - L.h * s) / 2.f }; }
     juce::Point<float> pt(float x, float y) const { const auto o = origin(); const float s = scale(); return { o.x + x * s, o.y + y * s }; }
     juce::AffineTransform toScreen() const { const float s = scale() * L.w / (float) skin.getWidth(); const auto o = origin(); return juce::AffineTransform::scale(s).translated(o.x, o.y); }
     int find(const juce::String& name) const {
@@ -114,7 +118,7 @@ private:
     struct Row : public juce::Component {
         Row(pb::Pedal& p, int i) : pedal(p), idx(i) {
             const auto& d = p.desc(i); lab.setText(d.name, juce::dontSendNotification); lab.setColour(juce::Label::textColourId, juce::Colour(0xfff0e6d8)); lab.setFont(juce::FontOptions(14.f, juce::Font::bold)); addAndMakeVisible(lab);
-            if (d.kind == pb::Kind::Continuous) { sl.setSliderStyle(juce::Slider::LinearHorizontal); sl.setTextBoxStyle(juce::Slider::TextBoxRight, false, 52, 22); sl.setRange(d.lo, d.hi); sl.onValueChange = [this] { pedal.set(idx, (float) sl.getValue()); }; addAndMakeVisible(sl); }
+            if (d.kind == pb::Kind::Continuous) { sl.setSliderStyle(juce::Slider::LinearHorizontal); sl.setTextBoxStyle(juce::Slider::TextBoxRight, false, 62, 22); sl.setNumDecimalPlacesToDisplay(1); sl.setRange(d.lo, d.hi); sl.onValueChange = [this] { pedal.set(idx, (float) sl.getValue()); }; addAndMakeVisible(sl); }
             else if (d.kind == pb::Kind::Toggle) { tg.onClick = [this] { pedal.set(idx, tg.getToggleState() ? 1.f : 0.f); }; addAndMakeVisible(tg); }
             else { auto o = juce::StringArray::fromTokens(d.choices, "|", ""); for (int k = 0; k < o.size(); ++k) cb.addItem(o[k], k + 1); cb.onChange = [this] { pedal.set(idx, (float) (cb.getSelectedId() - 1)); }; addAndMakeVisible(cb); }
             refresh();

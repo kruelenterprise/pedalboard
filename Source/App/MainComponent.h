@@ -897,13 +897,15 @@ private:
         m.showMenuAsync(juce::PopupMenu::Options(), [this, slot](int id) { if (id == 1) openEditor(slot); else if (id == 2) toggleBypass(slot); else if (id == 3) { board.swapSlots(slot, slot - 1); repaint(); } else if (id == 4) { board.swapSlots(slot, slot + 1); repaint(); } else if (id == 5) removeSlot(slot); });
     }
     std::unique_ptr<pbskin::SkinAmpEditor> makeSkinEditor(pb::Pedal& p) {
-        const auto key = skinKey(juce::String(p.name())); const auto si = dotSkins.find(key); const auto li = dotLayouts.find(key); if (si == dotSkins.end() || li == dotLayouts.end()) return nullptr;
-        pbskin::Layout L; if (!pbskin::Layout::parse(li->second, L)) return nullptr;
+        const auto key = skinKey(juce::String(p.name())); const auto si = dotSkins.find(key); if (si == dotSkins.end()) return nullptr;
+        pbskin::Layout L; const auto li = dotLayouts.find(key);
+        if (li == dotLayouts.end() || !pbskin::Layout::parse(li->second, L)) { L = pbskin::Layout(); L.w = (float) si->second.getWidth(); L.h = (float) si->second.getHeight(); }   // sem layout de knobs: skin ampliada + painel de controles aberto
         return std::make_unique<pbskin::SkinAmpEditor>(p, si->second, std::move(L));
     }
     std::unique_ptr<pb::Pedal> testPedal;
     void skinEditorForTest(const juce::String& slug) {   // verificacao visual (Linux): abre o editor pele ampliada com um pedal de teste
-        const auto key = skinKey(slug); const auto li = dotLayouts.find(key); if (li == dotLayouts.end()) return; pbskin::Layout L; if (!pbskin::Layout::parse(li->second, L)) return;
+        const auto key = skinKey(slug); if (!dotSkins.count(key)) return; pbskin::Layout L; const auto li = dotLayouts.find(key);
+        if (li == dotLayouts.end() || !pbskin::Layout::parse(li->second, L)) { L = pbskin::Layout(); L.w = 1; L.h = 1; for (auto n : { "Distance", "Cone Position", "Angle", "Trim", "Pan" }) { pbskin::Knob k; k.name = n; L.knobs.push_back(k); } }
         testPedal = std::make_unique<pbskin::LayoutTestPedal>(L, juce::String(slug).toUpperCase().replace("-", " ").toStdString()); closeEditor();
         auto ed = makeSkinEditor(*testPedal); if (!ed) return; ed->openMoreForTest(); const double asp = ed->aspect();
         editor = std::make_unique<NativeFrame>(*testPedal, juce::String(testPedal->name()) + "  -  SLOT 1", std::move(ed), asp, [] {}); editorBounds = { 16, 112, 1592, 840 }; addAndMakeVisible(*editor); resized(); search.setVisible(false);

@@ -70,6 +70,28 @@ def rows(knobs, H):
     good = [sorted(r, key=lambda k: k["x"]) for r in out if len(r) >= 3]
     return sorted(good, key=lambda r: r[0]["y"])
 
+def pointer_angle(im, k):
+    a = np.array(im.convert("RGBA")); g = cv2.cvtColor(a[:, :, :3], cv2.COLOR_RGB2GRAY).astype(float); H, W = g.shape; r = k["r"]
+    ts = np.arange(-180, 180, 1.0); rr = np.linspace(0.18 * r, 0.72 * r, 14); sc = []
+    for t in ts:
+        px = np.clip((k["x"] + rr * math.sin(math.radians(t))).round().astype(int), 0, W - 1); py = np.clip((k["y"] - rr * math.cos(math.radians(t))).round().astype(int), 0, H - 1); sc.append(g[py, px].mean())
+    sc = np.array(sc); sm = np.convolve(np.r_[sc[-2:], sc, sc[:2]], np.ones(3) / 3, "valid")[:360]; med = np.median(sm)
+    return float(ts[int(np.argmax(np.abs(sm - med)))])
+
+def fill_gaps(R, g_img):
+    out = []
+    for row in R:
+        row = sorted(row, key=lambda k: k["x"]); gaps = [b["x"] - a["x"] for a, b in zip(row, row[1:])]
+        if len(gaps) < 2: out.append(row); continue
+        base = min(gaps); new = [row[0]]
+        for a, b in zip(row, row[1:]):
+            n = round((b["x"] - a["x"]) / base)
+            if n >= 2 and n <= 3 and abs((b["x"] - a["x"]) / n - base) < 0.25 * base:
+                for j in range(1, n): new.append(dict(x=a["x"] + (b["x"] - a["x"]) * j / n, y=a["y"] + (b["y"] - a["y"]) * j / n, r=(a["r"] + b["r"]) / 2, a0=pointer_angle(g_img, dict(x=a['x'] + (b['x'] - a['x']) * j / n, y=a['y'] + (b['y'] - a['y']) * j / n, r=(a['r'] + b['r']) / 2)), filled=True))
+            new.append(b)
+        out.append(new)
+    return out
+
 def main():
     base, skins = sys.argv[1], sys.argv[2]; only = sys.argv[3:]
     rep = {}
@@ -82,9 +104,10 @@ def main():
         im = Image.open(png).convert("RGBA"); knobs = detect(im, 0.30 if im.width / im.height < 1.6 and int(slug[9:12]) <= 45 else 1.0); R = rows(knobs, im.height)
         if R:   # fileira "principal" = a com mais knobs; so entram fileiras com raio parecido com o dela (o resto e parafuso, grade, logo)
             main_r = float(np.median([k["r"] for k in max(R, key=len)])); R = [[k for k in r if 0.8 < k["r"] / main_r < 1.25] for r in R]; R = [r for r in R if len(r) >= 3]
-        seq = [k for r in R for k in r]
+        R = fill_gaps(R, im); seq = [k for r in R for k in r]
         outk = []; how = "ordem"
-        if len(seq) == len(labels) and sum(1 for k, lab in zip(seq, labels) if match(ocr_label(im, k), [lab], set())) * 2 >= len(seq): pairs = list(zip(seq, labels))
+        if os.environ.get("ORDER") == "1" and len(seq) == len(labels): pairs = list(zip(seq, labels)); how = "ordem"
+        elif len(seq) == len(labels) and sum(1 for k, lab in zip(seq, labels) if match(ocr_label(im, k), [lab], set())) * 2 >= len(seq): pairs = list(zip(seq, labels))
         else:   # contagem difere: so aceita o que o OCR confirmar
             how = "ocr"; used = set(); pairs = []
             for k in seq:
