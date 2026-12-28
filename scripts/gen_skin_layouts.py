@@ -76,7 +76,7 @@ def pointer_angle(im, k):
     for t in ts:
         px = np.clip((k["x"] + rr * math.sin(math.radians(t))).round().astype(int), 0, W - 1); py = np.clip((k["y"] - rr * math.cos(math.radians(t))).round().astype(int), 0, H - 1); sc.append(g[py, px].mean())
     sc = np.array(sc); sm = np.convolve(np.r_[sc[-2:], sc, sc[:2]], np.ones(3) / 3, "valid")[:360]; med = np.median(sm)
-    return float(ts[int(np.argmax(np.abs(sm - med)))])
+    return float(ts[int(np.argmax(sm if med < 120 else np.abs(sm - med)))])   # knob escuro: ponteiro claro (maximo); knob claro: maior contraste
 
 def fill_gaps(R, g_img):
     out = []
