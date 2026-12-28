@@ -1,0 +1,258 @@
+{
+ "001": {
+  "Channel": [
+   "Clean",
+   "Overdrive"
+  ]
+ },
+ "005": {
+  "Channel": [
+   "Clean",
+   "Drive"
+  ]
+ },
+ "007": {
+  "Channel": [
+   "Normal",
+   "Top Bright"
+  ]
+ },
+ "009": {
+  "Channel": [
+   "Normal",
+   "Tremolo"
+  ]
+ },
+ "010": {
+  "Channel": [
+   "Normal",
+   "Vibrato"
+  ]
+ },
+ "011": {
+  "Channel": [
+   "Normal",
+   "Top Bright"
+  ]
+ },
+ "013": {
+  "Channel": [
+   "Clean",
+   "Drive"
+  ]
+ },
+ "014": {
+  "Channel": [
+   "Classic",
+   "Ultra"
+  ]
+ },
+ "015": {
+  "Channel": [
+   "Clean",
+   "Heavy"
+  ]
+ },
+ "016": {
+  "Channel": [
+   "Clean",
+   "Drive"
+  ]
+ },
+ "018": {
+  "Voicing": [
+   "Clean",
+   "Crunch",
+   "Lead",
+   "Brown"
+  ]
+ },
+ "020": {
+  "Channel": [
+   "Normal",
+   "Bright"
+  ]
+ },
+ "021": {
+  "Channel": [
+   "Normal",
+   "Bright"
+  ]
+ },
+ "022": {
+  "Channel": [
+   "Normal",
+   "Bright"
+  ]
+ },
+ "023": {
+  "Sensitivity": [
+   "High",
+   "Low"
+  ]
+ },
+ "024": {
+  "Channel": [
+   "Rhythm",
+   "Lead"
+  ]
+ },
+ "025": {
+  "Channel": [
+   "Clean",
+   "Crunch",
+   "OD1",
+   "OD2"
+  ],
+  "Mode": [
+   "Green",
+   "Amber",
+   "Red"
+  ]
+ },
+ "026": {
+  "Channel": [
+   "Clean",
+   "Heavy"
+  ]
+ },
+ "027": {
+  "Channel": [
+   "Clean",
+   "Vintage",
+   "Modern"
+  ],
+  "Power Mode": [
+   "50 W",
+   "100 W"
+  ],
+  "Rectifier": [
+   "Tube",
+   "Diode"
+  ]
+ },
+ "028": {
+  "Channel": [
+   "Normal",
+   "Overdrive"
+  ]
+ },
+ "029": {
+  "Channel": [
+   "Rhythm",
+   "Lead"
+  ]
+ },
+ "030": {
+  "Channel": [
+   "Clean",
+   "Crunch",
+   "Lead"
+  ]
+ },
+ "031": {
+  "Channel": [
+   "Clean",
+   "Crunch",
+   "Mega",
+   "Lead"
+  ]
+ },
+ "032": {
+  "Channel": [
+   "Clean",
+   "Crunch",
+   "Lead"
+  ],
+  "Power Mode": [
+   "25 W",
+   "45 W",
+   "90 W"
+  ]
+ },
+ "033": {
+  "Voicing": [
+   "Warm",
+   "Defined"
+  ]
+ },
+ "041": {
+  "Instrument Profile": [
+   "Nylon",
+   "Steel"
+  ]
+ },
+ "046": {
+  "Load Nominal": [
+   "4 Ω",
+   "8 Ω",
+   "16 Ω"
+  ]
+ },
+ "047": {
+  "Load Nominal": [
+   "4 Ω",
+   "8 Ω",
+   "16 Ω"
+  ]
+ },
+ "048": {
+  "Load Nominal": [
+   "4 Ω",
+   "8 Ω",
+   "16 Ω"
+  ]
+ },
+ "049": {
+  "Load Nominal": [
+   "4 Ω",
+   "8 Ω",
+   "16 Ω"
+  ]
+ },
+ "050": {
+  "Load Nominal": [
+   "4 Ω",
+   "8 Ω",
+   "16 Ω"
+  ]
+ },
+ "051": {
+  "Load Nominal": [
+   "4 Ω",
+   "8 Ω",
+   "16 Ω"
+  ]
+ },
+ "052": {
+  "Load Nominal": [
+   "4 Ω",
+   "8 Ω",
+   "16 Ω"
+  ]
+ },
+ "056": {
+  "Slot Polarity": [
+   "Normal",
+   "Invert"
+  ]
+ },
+ "057": {
+  "Slot Polarity": [
+   "Normal",
+   "Invert"
+  ]
+ },
+ "058": {
+  "Slot Polarity": [
+   "Normal",
+   "Invert"
+  ]
+ },
+ "059": {
+  "Slot Polarity": [
+   "Normal",
+   "Invert"
+  ]
+ }
+}

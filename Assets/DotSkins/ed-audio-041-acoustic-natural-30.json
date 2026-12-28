@@ -59,5 +59,34 @@
     "r": 11.2
    }
   }
+ ],
+ "choices": [
+  {
+   "name": "Instrument Profile",
+   "x": 765.0,
+   "y": 115.0,
+   "w": 118.0,
+   "h": 44.0,
+   "sel": 0,
+   "segs": [
+    765.0,
+    826.0,
+    883.0
+   ],
+   "labels": [
+    "Nylon",
+    "Steel"
+   ],
+   "pill": [
+    764,
+    117,
+    62,
+    40
+   ],
+   "pc": "ffeeab63",
+   "ec": "ff382519",
+   "lc": "ffeeab63",
+   "tc": "ff2b1a0a"
+  }
  ]
 }
