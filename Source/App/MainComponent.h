@@ -29,7 +29,8 @@ using R = juce::Rectangle<float>;
 // Geometria medida nos pixels da arte BRONZE (1624 x 969): barra de navegacao, faixa INPUT | RECORDER | LEARN TONE | OUTPUT, lista, cadeia, snapshots.
 inline constexpr float kSkinW = 1624.f, kSkinH = 969.f;
 inline const R kNav[5] = { { 484, 30, 228, 56 }, { 739, 30, 228, 56 }, { 993, 30, 208, 56 }, { 1202, 30, 180, 56 }, { 1410, 30, 176, 56 } };   // PEDALBOARD, LIBRARY, PRESETS, SETLISTS, SETUP
-inline constexpr float kRowY[14] = { 361, 404, 438, 471, 505, 538, 572, 606, 639, 673, 707, 741, 776, 812 };                                         // ALL + 13 categorias (centros das linhas)
+inline constexpr float kArtRowY[14] = { 361, 404, 438, 471, 505, 538, 572, 606, 639, 673, 707, 741, 776, 812 };   // posicoes das linhas NA ARTE (de onde os icones sao copiados)
+inline constexpr float kRowY[15] = { 361, 404, 435, 467, 498, 530, 561, 593, 624, 656, 687, 719, 750, 781, 812 };   // ALL + 14 categorias (linhas na tela, 30 px de altura)                                         // ALL + 13 categorias (centros das linhas)
 inline const R kSlotRect[6] = { { 438, 394, 148, 196 }, { 620, 394, 148, 196 }, { 801, 394, 148, 196 }, { 981, 394, 148, 196 }, { 1162, 394, 148, 196 }, { 1344, 394, 148, 196 } };
 inline const R kSnapRect[6] = { { 364, 814, 127, 63 }, { 512, 814, 124, 63 }, { 657, 814, 125, 63 }, { 801, 814, 121, 63 }, { 943, 814, 121, 63 }, { 1085, 814, 120, 63 } };
 inline const R kAddBtn(738, 648, 362, 52), kGrid(330, 340, 1266, 395);
@@ -378,12 +379,12 @@ private:
         const auto& im = page == 0 ? skinBoard : skinLib; auto px = [&](float x, float y) { return im.getPixelAt(juce::jlimit(0, im.getWidth() - 1, (int) x), juce::jlimit(0, im.getHeight() - 1, (int) y)); };
         g.setGradientFill(juce::ColourGradient(px(r.getX() - 4, r.getCentreY()), r.getX(), 0.f, px(r.getRight() + 4, r.getCentreY()), r.getRight(), 0.f, false)); g.fillRect(r); }
     static constexpr juce::uint32 kLeather = 0xff181614;   // fundo escuro do painel da cadeia na arte bronze
-    // lista da esquerda em ordem alfabetica: linha 1..13 -> categoria (enum). Nomes mostrados: AMPLIFIERS, CABINETS & IR, DELAY, DISTORTION, DYNAMICS, EQUALIZERS, FILTERS, MODULATION, PITCH, PREAMPS, REVERB, ROUTING, UTILITIES
-    static constexpr int kAlphaCat[13] = { 12, 4, 5, 1, 0, 2, 9, 7, 8, 3, 6, 10, 11 };
-    static const char* alphaName(int row) { static const char* n[13] = { "AMPLIFIERS", "CABINETS & IR", "DELAY", "DISTORTION", "DYNAMICS", "EQUALIZERS", "FILTERS", "MODULATION", "PITCH", "PREAMPS", "REVERB", "ROUTING", "UTILITIES" }; return n[row]; }
+    // lista da esquerda em ordem alfabetica: linha 1..14 -> categoria (enum). Nomes mostrados: AMPLIFIERS, CABINETS & IR, DELAY, DISTORTION, DYNAMICS, EQUALIZERS, FILTERS, MODULATION, PITCH, PREAMPS, REVERB, ROUTING, SPEAKERS, UTILITIES
+    static constexpr int kAlphaCat[14] = { 12, 4, 5, 1, 0, 2, 9, 7, 8, 3, 6, 10, 13, 11 };
+    static const char* alphaName(int row) { static const char* n[14] = { "AMPLIFIERS", "CABINETS & IR", "DELAY", "DISTORTION", "DYNAMICS", "EQUALIZERS", "FILTERS", "MODULATION", "PITCH", "PREAMPS", "REVERB", "ROUTING", "SPEAKERS", "UTILITIES" }; return n[row]; }
     int hitRowIndex(juce::Point<float> p) const {   // -1 = ALL, 0..11 = categoria, -2 = nenhuma
         if (p.x < 38 || p.x > 306) return -2;
-        for (int i = 0; i < 14; ++i) if (std::abs(p.y - pbui::kRowY[i]) < 17.f) return i == 0 ? -1 : kAlphaCat[i - 1];
+        for (int i = 0; i < 15; ++i) if (std::abs(p.y - pbui::kRowY[i]) < 15.5f) return i == 0 ? -1 : kAlphaCat[i - 1];
         return -2;
     }
     int countIn(int cat) const { int n = 0; for (auto& e : pb::effects()) if (cat < 0 || (int) e.category == cat) ++n; return n; }
@@ -470,6 +471,8 @@ private:
         std::vector<std::pair<std::string, std::string>> alias;
         for (auto& kv : dotSkins) if (kv.first.rfind("ed-audio-valve-", 0) == 0 && kv.first.size() > 19 && kv.first[18] == '-')
             alias.push_back({ kv.first, "ed-audio-" + kv.first.substr(19) + "-valve-series" });
+        // Alto-falantes (076-089): repositorio "ed-audio-NNN-speaker-<nome>" -> chave "ed-audio-speaker-<nome>"; o plugin instalado se chama "ED AUDIO <Nome> Speaker" (antes "... Cone Monitor").
+        for (auto& kv : dotSkins) if (kv.first.rfind("ed-audio-speaker-", 0) == 0) { const auto rest = kv.first.substr(17); alias.push_back({ kv.first, "ed-audio-" + rest + "-speaker" }); alias.push_back({ kv.first, "ed-audio-" + rest + "-cone-monitor" }); }
         for (auto& a : alias) { dotSkins[a.second] = dotSkins[a.first]; const auto li = dotLayouts.find(a.first); if (li != dotLayouts.end()) dotLayouts[a.second] = li->second; }
     }
     const juce::Image* dotSkinFor(const pb::EffectInfo& e) const {
@@ -513,7 +516,8 @@ private:
         g.setColour(pbui::text); g.setFont(juce::FontOptions(18.f, juce::Font::bold).withKerningFactor(0.06f)); g.drawText(TR("AJUDA"), 112, 846, 110, 26, juce::Justification::centredLeft);
     }
     void paintLeftList(juce::Graphics& g) {
-        for (int i = 0; i < 14; ++i) {   // contagens reais no lugar das da arte (os nomes das categorias ja vem certos na arte bronze)
+        g.setColour(juce::Colour(kLeather)); g.fillRect(pbui::R(36, pbui::kRowY[1] - 18, 272, pbui::kRowY[14] - pbui::kRowY[1] + 36));   // apaga TODA a area das categorias da arte (as linhas novas sao mais juntas)
+        for (int i = 0; i < 15; ++i) {   // contagens reais no lugar das da arte (os nomes das categorias ja vem certos na arte bronze)
             const float y = pbui::kRowY[i]; const int cat = i == 0 ? -1 : kAlphaCat[i - 1]; const bool sel = cat == category;
             if (i == 0) {   // ALL EFFECTS: a arte traz o destaque sempre aceso; aqui e apagado e redesenhado conforme a selecao
                 g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(33, y - 25, 278, 50), 10.f); drawGridIcon(g, 70.f, y);
@@ -521,15 +525,16 @@ private:
                 drawBadge(g, y, -1, 244.f);
             } else {
                 // a arte traz as categorias fora de ordem: apaga a linha, copia o icone da arte (da linha original da categoria) e escreve o nome
-                g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(40, y - 17, 264, 34), 6.f);
-                { const float sy = pbui::kRowY[cat + 1]; g.drawImage(skinBoard, 46, (int) (y - 17.f), 62, 34, 46, (int) (sy - 17.f), 62, 34); }
+                g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(40, y - 15, 264, 30), 6.f);
+                if (cat == 13) { g.setColour(juce::Colour(0xffb9854f)); g.drawEllipse(66.f, y - 11.f, 22.f, 22.f, 2.f); g.drawEllipse(72.f, y - 5.f, 10.f, 10.f, 1.5f); g.fillEllipse(75.f, y - 2.f, 4.f, 4.f); }   // alto-falante: sem icone na arte, desenhado aqui
+                else { const float sy = pbui::kArtRowY[cat + 1]; g.drawImage(skinBoard, 46, (int) (y - 15.f), 62, 30, 46, (int) (sy - 17.f), 62, 34); }
                 g.setColour(sel ? pbui::orange : pbui::text); g.setFont(juce::FontOptions(16.f).withKerningFactor(0.04f)); g.drawText(alphaName(i - 1), 122, (int) y - 14, 150, 28, juce::Justification::centredLeft);
                 g.setFont(juce::FontOptions(16.f));
                 drawBadge(g, y, cat, 246.f);
             }
         }
         // contorno laranja solido, igual para todas as categorias; desenhado DEPOIS de todas as linhas (o fundo da linha de baixo apagava a borda inferior)
-        for (int i = 0; i < 14; ++i) { const int cat = i == 0 ? -1 : kAlphaCat[i - 1]; if (cat == category) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, pbui::kRowY[i] - 19, 268, 38), 9.f, 2.f); } }
+        for (int i = 0; i < 15; ++i) { const int cat = i == 0 ? -1 : kAlphaCat[i - 1]; if (cat == category) { g.setColour(pbui::orange); g.drawRoundedRectangle(pbui::R(38, pbui::kRowY[i] - 16, 268, 32), 8.f, 2.f); } }
     }
     static void drawGridIcon(juce::Graphics& g, float cx, float cy) { g.setColour(pbui::text); for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) g.drawRoundedRectangle(cx - 13 + (float) a * 15, cy - 13 + (float) b * 15, 11, 11, 2.f, 1.8f); }
 

@@ -24,12 +24,12 @@
 
 namespace pb {
 
-enum class Category { Dynamics, Distortion, Equalizers, Preamps, Cabinets, Delay, Reverb, Modulation, Pitch, Filters, Routing, Utilities, Amplifiers };   // Amplifiers fica no fim: o numero salvo das categorias dos plugins externos nao muda
+enum class Category { Dynamics, Distortion, Equalizers, Preamps, Cabinets, Delay, Reverb, Modulation, Pitch, Filters, Routing, Utilities, Amplifiers, Speakers };   // Amplifiers e Speakers ficam no fim: o numero salvo das categorias dos plugins externos nao muda
 inline const char* categoryName(Category c) {
-    static const char* n[] = { "DYNAMICS", "DISTORTION", "EQUALIZERS", "PREAMPS", "CABINETS & IR", "DELAY", "REVERB", "MODULATION", "PITCH", "FILTERS", "ROUTING", "UTILITIES", "AMPLIFIERS" };
+    static const char* n[] = { "DYNAMICS", "DISTORTION", "EQUALIZERS", "PREAMPS", "CABINETS & IR", "DELAY", "REVERB", "MODULATION", "PITCH", "FILTERS", "ROUTING", "UTILITIES", "AMPLIFIERS", "SPEAKERS" };
     return n[(int) c];
 }
-constexpr int kNumCategories = 13;
+constexpr int kNumCategories = 14;
 
 struct EffectInfo {
     std::string id, name, subtitle; Category category = Category::Utilities;

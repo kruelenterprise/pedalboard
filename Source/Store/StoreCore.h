@@ -27,8 +27,8 @@ inline std::string storeSlug(const std::string& effectId) {
 
 // Mesma ordem do enum pb::Category (Effects.h). -1 = categoria desconhecida.
 inline int categoryIndex(const juce::String& s) {
-    static const char* n[] = { "dynamics", "distortion", "equalizers", "preamps", "cabinets", "delay", "reverb", "modulation", "pitch", "filters", "routing", "utilities", "amplifiers" };
-    for (int i = 0; i < 13; ++i) if (s == n[i]) return i;
+    static const char* n[] = { "dynamics", "distortion", "equalizers", "preamps", "cabinets", "delay", "reverb", "modulation", "pitch", "filters", "routing", "utilities", "amplifiers", "speakers" };
+    for (int i = 0; i < 14; ++i) if (s == n[i]) return i;
     return -1;
 }
 

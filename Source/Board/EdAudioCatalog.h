@@ -1,9 +1,9 @@
 #pragma once
 // Produtos ED AUDIO da loja (VST3 instalado pelo .pkg): nome do pacote -> categoria na biblioteca do PEDAL BOARD.
-// Gerado a partir de catalogo.csv do lote do Dot (26/12/2026). Alto-falante e microfone ficam em CABINETS & IR.
+// Gerado a partir de catalogo.csv do lote do Dot (26/12/2026). Alto-falante tem categoria propria SPEAKERS (13); microfone fica em CABINETS & IR.
 #include <juce_core/juce_core.h>
 namespace pb {
-struct EdAudioEntry { const char* bundle; int category; };   // category = indice de pb::Category (Cabinets = 4, Amplifiers = 12)
+struct EdAudioEntry { const char* bundle; int category; };   // category = indice de pb::Category (Cabinets = 4, Amplifiers = 12, Speakers = 13)
 inline const EdAudioEntry* edAudioTable(int& n) {
     static const EdAudioEntry t[] = {
         { "ED AUDIO Mini 1", 12 },
@@ -81,20 +81,34 @@ inline const EdAudioEntry* edAudioTable(int& n) {
         { "ED AUDIO Bass 2x15", 4 },
         { "ED AUDIO Bass 4x10", 4 },
         { "ED AUDIO Bass 6x10", 4 },
-        { "ED AUDIO Alnico Vintage 8 Cone Monitor", 4 },
-        { "ED AUDIO Alnico Classic 12 Cone Monitor", 4 },
-        { "ED AUDIO Alnico Gold 12 Cone Monitor", 4 },
-        { "ED AUDIO Ceramic Vintage 25 Cone Monitor", 4 },
-        { "ED AUDIO Ceramic Classic 30 Cone Monitor", 4 },
-        { "ED AUDIO Ceramic Lead 60 Cone Monitor", 4 },
-        { "ED AUDIO Ceramic Warm 65 Cone Monitor", 4 },
-        { "ED AUDIO Ceramic Rock 75 Cone Monitor", 4 },
-        { "ED AUDIO Ceramic Extreme 100 Cone Monitor", 4 },
-        { "ED AUDIO American Clean 100 Cone Monitor", 4 },
-        { "ED AUDIO Neo Studio 12 Cone Monitor", 4 },
-        { "ED AUDIO Bass Punch 10 Cone Monitor", 4 },
-        { "ED AUDIO Bass Deep 15 Cone Monitor", 4 },
-        { "ED AUDIO Bass Sub 18 Cone Monitor", 4 },
+        { "ED AUDIO Alnico Vintage 8 Speaker", 13 },
+        { "ED AUDIO Alnico Vintage 8 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Alnico Classic 12 Speaker", 13 },
+        { "ED AUDIO Alnico Classic 12 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Alnico Gold 12 Speaker", 13 },
+        { "ED AUDIO Alnico Gold 12 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Ceramic Vintage 25 Speaker", 13 },
+        { "ED AUDIO Ceramic Vintage 25 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Ceramic Classic 30 Speaker", 13 },
+        { "ED AUDIO Ceramic Classic 30 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Ceramic Lead 60 Speaker", 13 },
+        { "ED AUDIO Ceramic Lead 60 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Ceramic Warm 65 Speaker", 13 },
+        { "ED AUDIO Ceramic Warm 65 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Ceramic Rock 75 Speaker", 13 },
+        { "ED AUDIO Ceramic Rock 75 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Ceramic Extreme 100 Speaker", 13 },
+        { "ED AUDIO Ceramic Extreme 100 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO American Clean 100 Speaker", 13 },
+        { "ED AUDIO American Clean 100 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Neo Studio 12 Speaker", 13 },
+        { "ED AUDIO Neo Studio 12 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Bass Punch 10 Speaker", 13 },
+        { "ED AUDIO Bass Punch 10 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Bass Deep 15 Speaker", 13 },
+        { "ED AUDIO Bass Deep 15 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
+        { "ED AUDIO Bass Sub 18 Speaker", 13 },
+        { "ED AUDIO Bass Sub 18 Cone Monitor", 13 },   // nome antigo (plugin ja instalado)
         { "ED AUDIO Dynamic 57 Reference Mic Monitor", 4 },
         { "ED AUDIO Dynamic 421 Reference Mic Monitor", 4 },
         { "ED AUDIO Dynamic 906 Reference Mic Monitor", 4 },
