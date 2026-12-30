@@ -43,7 +43,9 @@ public:
         inst->setRateAndBufferSizeDetails(sr, maxBlock); inst->prepareToPlay(sr, maxBlock);
         nIn = std::max(1, inst->getTotalNumInputChannels()); nOut = std::max(1, inst->getTotalNumOutputChannels());
         work.setSize(std::max(2, std::max(nIn, nOut)), maxBlock, false, true, false); midi.ensureSize(256); applied = 0;
+        latency = std::max(0, inst->getLatencySamples());   // plugins com oversampling (ex.: Valve Series, 32 amostras) informam a latencia: o PEDAL BOARD a soma e informa ao host
     }
+    int latencySamples() const noexcept override { return latency; }
     void process(float* l, float* r, int n) noexcept override {
         if (version() != applied) applyParams();
         const int chans = std::max(nIn, nOut);
@@ -71,7 +73,7 @@ private:
 
     std::unique_ptr<juce::AudioPluginInstance> inst; std::string pid, pname;
     std::deque<std::string> ids, names, choices; std::vector<juce::AudioProcessorParameter*> params; std::vector<int> steps_;
-    juce::AudioBuffer<float> work; juce::MidiBuffer midi; int nIn = 2, nOut = 2; uint32_t applied = 0;
+    juce::AudioBuffer<float> work; juce::MidiBuffer midi; int nIn = 2, nOut = 2, latency = 0; uint32_t applied = 0;
 };
 
 // Gerencia os efeitos externos: escanear um arquivo de plugin, registrar na biblioteca e lembrar entre execucoes.

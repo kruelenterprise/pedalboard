@@ -465,6 +465,12 @@ private:
             if (orig.endsWith(".json")) { dotLayouts[skinKey(orig.upToLastOccurrenceOf(".", false, false))] = juce::String::fromUTF8(d, n); continue; }
             auto im = juce::ImageCache::getFromMemory(d, n); if (im.isValid()) dotSkins[skinKey(orig.upToLastOccurrenceOf(".", false, false))] = im;
         }
+        // Valve Series (Dot, 020-032): o repositorio/loja usa "ed-audio-valve-NNN-<nome>" e o plugin instalado se chama "ED AUDIO <Nome> Valve Series".
+        // O 2o nome (sem o numero) e o que o cartao da biblioteca e o editor do plugin instalado procuram.
+        std::vector<std::pair<std::string, std::string>> alias;
+        for (auto& kv : dotSkins) if (kv.first.rfind("ed-audio-valve-", 0) == 0 && kv.first.size() > 19 && kv.first[18] == '-')
+            alias.push_back({ kv.first, "ed-audio-" + kv.first.substr(19) + "-valve-series" });
+        for (auto& a : alias) { dotSkins[a.second] = dotSkins[a.first]; const auto li = dotLayouts.find(a.first); if (li != dotLayouts.end()) dotLayouts[a.second] = li->second; }
     }
     const juce::Image* dotSkinFor(const pb::EffectInfo& e) const {
         auto it = dotSkins.find(isStoreCard(e.id) ? skinKey(juce::String(e.id).fromFirstOccurrenceOf(":", false, false)) : skinKey(juce::String(e.name)));
