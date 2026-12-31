@@ -27,8 +27,8 @@ inline RigKind rigKindOf(const std::string& name, Category cat) {
         "bassclassic300", "bassfusion500", "bassprecision800", "basshybrid900", "bassextreme1200" };
     const auto n = rigName(name);
     if (heads.count(n) || n.rfind("power", 0) == 0) return RigKind::Head;          // cabecotes de guitarra/baixo e estagios de potencia
-    for (auto pre : { "mini", "studio", "stage", "bassvintage", "bassstudio" }) if (n.rfind(pre, 0) == 0) return RigKind::Combo;
-    return RigKind::Other;   // acusticos (041-045) e demais: sem regra ate o Dot confirmar se tem caixa
+    for (auto pre : { "mini", "studio", "stage", "bassvintage", "bassstudio", "acoustic" }) if (n.rfind(pre, 0) == 0) return RigKind::Combo;
+    return RigKind::Other;
 }
 
 // Vazio = cadeia valida. Percorre da entrada para a saida: depois de um cabecote so pode vir caixa (ou efeito qualquer, como no loop de efeitos), nunca combo/outro cabecote.

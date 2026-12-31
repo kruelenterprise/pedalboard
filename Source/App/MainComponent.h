@@ -253,7 +253,7 @@ public:
     void resized() override {
         const float scale = std::min(getWidth() / pbui::kSkinW, getHeight() / pbui::kSkinH);
         skinBounds = { (getWidth() - pbui::kSkinW * scale) / 2, (getHeight() - pbui::kSkinH * scale) / 2, pbui::kSkinW * scale, pbui::kSkinH * scale };
-        search.setBounds(map({ 1000, 291, 560, 30 })); search.setVisible(page == 1 && !editor && !setup);
+        search.setBounds(map({ 350, 351, 1228, 30 })); search.setVisible(page == 1 && !editor && !setup);
         if (strip) { strip->request.setBounds(map(pbui::kLtRequest)); strip->request.setFont(juce::FontOptions(14.f * scale)); strip->request.setVisible(!editor && !setup); }
         if (editor) editor->setBounds(map(editorBounds));
         if (setup) setup->setBounds(map({ 330, 284, 1266, 630 }));
@@ -511,10 +511,10 @@ private:
     }
     // Biblioteca com rolagem vertical: 9 colunas, linhas de 194; so o que cai dentro de libView() aparece e recebe clique.
     float libScrollY = 0.f;
-    static pbui::R libView() { return pbui::R(334.f, 344.f, 1258.f, 560.f); }
+    static pbui::R libView() { return pbui::R(334.f, 392.f, 1258.f, 512.f); }   // abaixo da barra de busca (y 349-383)
     float libMaxScroll() const { const int n = (int) visibleEffects().size() + 1; const int rows = (n + 8) / 9; return std::max(0.f, (float) rows * 194.f + 16.f - libView().getHeight()); }
     void clampLib() { libScrollY = juce::jlimit(0.f, libMaxScroll(), libScrollY); }
-    pbui::R cardRect(int k) const { const int col = k % 9, row = k / 9; return { 336.f + (float) col * 140.f + 6.f, 352.f + (float) row * 194.f - libScrollY, 110.f, 170.f }; }
+    pbui::R cardRect(int k) const { const int col = k % 9, row = k / 9; return { 336.f + (float) col * 140.f + 6.f, 400.f + (float) row * 194.f - libScrollY, 110.f, 170.f }; }
     bool cardHit(int k, juce::Point<float> p) const { return libView().contains(p) && cardRect(k).contains(p); }
 
     // ---- paginas
@@ -622,7 +622,7 @@ private:
         return TR("buffer ") + juce::String(buf) + " (" + juce::String((double) buf * 1000.0 / sr, 1) + TR(" ms) | total ~") + juce::String(total, 1) + TR(" ms (pedais ") + juce::String((double) pedals * 1000.0 / sr, 2) + ")";
     }
     void paintBoardPage(juce::Graphics& g) {
-        coverH(g, { 1320, 293, 250, 32 }); g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.08f));
+        coverH(g, { 1000, 291, 570, 36 }); g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.08f));
         g.drawText(juce::String(board.count()) + (board.count() == 1 ? TR(" PEDAL") : TR(" PEDAIS")) + "  -  " + juce::String(visibleSlots()) + TR(" SLOTS"), 1190, 293, 366, 32, juce::Justification::centredRight);
         const int nVis = visibleSlots(); clampScroll();
         if (nVis > 6) paintBigChain(g, nVis);
@@ -665,9 +665,9 @@ private:
         g.setColour(db > -1.f ? juce::Colours::red : (db > -12.f ? pbui::orange : pbui::on)); g.fillRoundedRectangle(b.withWidth(b.getWidth() * f), 3.f);
     }
     void paintLibraryPage(juce::Graphics& g) {
-        coverH(g, { 346, 293, 410, 34 }); coverH(g, { 1320, 293, 250, 32 }); g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(334.f, 344.f, 1258.f, 568.f), 16.f); g.fillRect(pbui::R(1586.f, 736.f, 16.f, 176.f));   // a biblioteca ocupa tambem o espaco do painel de baixo da arte (sem snapshots aqui): mais area para navegar                 // apaga a cadeia e os snapshots da arte (nao existem nesta pagina)
+        coverH(g, { 346, 293, 410, 34 }); coverH(g, { 1000, 291, 570, 36 }); g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(334.f, 344.f, 1258.f, 568.f), 16.f); g.fillRect(pbui::R(1586.f, 736.f, 16.f, 176.f));   // a biblioteca ocupa tambem o espaco do painel de baixo da arte (sem snapshots aqui): mais area para navegar                 // apaga a cadeia e os snapshots da arte (nao existem nesta pagina)
         g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.2f)); g.drawText("EFFECTS LIBRARY", 356, 293, 620, 32, juce::Justification::centredLeft);
-        g.setColour(juce::Colour(0xff15171a)); g.fillRoundedRectangle(pbui::R(1000, 291, 560, 30), 8.f); g.setColour(juce::Colour(0xff3c4044)); g.drawRoundedRectangle(pbui::R(1000.5f, 291.5f, 559, 29), 8.f, 1.3f);
+        g.setColour(juce::Colour(0xff15171a)); g.fillRoundedRectangle(pbui::R(346, 349, 1236, 34), 8.f); g.setColour(juce::Colour(0xff3c4044)); g.drawRoundedRectangle(pbui::R(346.5f, 349.5f, 1235, 33), 8.f, 1.3f);
         const auto infos = visibleEffects();
         clampLib(); { juce::Graphics::ScopedSaveState ss(g); g.reduceClipRegion(libView().toNearestInt());
         for (size_t k = 0; k < infos.size(); ++k) { const auto cr = cardRect((int) k); if (cr.getBottom() < libView().getY() || cr.getY() > libView().getBottom()) continue; drawCard(g, cr, *infos[k], true, true); drawLock(g, cr, infos[k]->id); drawStoreTag(g, cr, infos[k]->id); }

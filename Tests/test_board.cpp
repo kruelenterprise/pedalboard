@@ -253,7 +253,8 @@ int main() {
         CHECK(pb::rigKindOf("ED AUDIO Mini 1", Category::Amplifiers) == RigKind::Combo);
         CHECK(pb::rigKindOf("ED AUDIO Stage American 40", Category::Amplifiers) == RigKind::Combo);
         CHECK(pb::rigKindOf("ED AUDIO Bass Studio 100", Category::Amplifiers) == RigKind::Combo);
-        CHECK(pb::rigKindOf("ED AUDIO Acoustic Natural 30", Category::Amplifiers) == RigKind::Other);
+        CHECK(pb::rigKindOf("ED AUDIO Acoustic Natural 30", Category::Amplifiers) == RigKind::Combo);   // Dot confirmou: acusticos sao combos
+        CHECK(pb::rigKindOf("ED AUDIO Acoustic Professional 100 Instrument", Category::Amplifiers) == RigKind::Combo);
         CHECK(pb::rigKindOf(juce::String::fromUTF8("ED AUDIO 4\xc3\x9712 Straight").toStdString(), Category::Cabinets) == RigKind::Cabinet);
         CHECK(pb::rigKindOf("ED AUDIO Ceramic Lead 60 Speaker", Category::Speakers) == RigKind::Cabinet);
         CHECK(pb::rigKindOf("PRISM", Category::Modulation) == RigKind::Other);
