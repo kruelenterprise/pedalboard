@@ -54,7 +54,7 @@ falha() {   # mostra os erros do compilador no fim da saida (o Xcode os enterra 
 }
 # Nada mudou desde a ultima compilacao e o app existe: abre sem recompilar.
 if [ -n "$APP_EXISTENTE" ] && [ "$(cat build/.stamp 2>/dev/null || true)" = "$STAMP" ]; then kill $AVISO 2>/dev/null || true; open "$APP_EXISTENTE"; echo "Sem mudancas desde a ultima compilacao: aberto."; exit 0; fi
-if [ -f build/CMakeCache.txt ]; then cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >"$LOGB" 2>&1 || falha; else cmake -S . -B build -G Xcode >"$LOGB" 2>&1 || falha; fi
+if [ -f build/CMakeCache.txt ]; then cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPEDALBOARD_STORE=ON >"$LOGB" 2>&1 || falha; else cmake -S . -B build -G Xcode -DPEDALBOARD_STORE=ON >"$LOGB" 2>&1 || falha; fi
 cmake --build build --config Release --target PedalBoard -j 4 >>"$LOGB" 2>&1 || falha
 APP="$(find build -name 'ED Pedal Board.app' -path '*Release*' | head -1)"
 [ -n "$APP" ] || { echo "ED Pedal Board.app nao encontrado depois da compilacao."; exit 1; }
