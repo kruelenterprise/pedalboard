@@ -840,9 +840,9 @@ private:
         pbstore::Item it; if (!store || !store->item(pbstore::storeSlug(id), it) || it.pageUrl.empty()) return;
         const juce::String url(it.pageUrl), nm(it.name);
         juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle("Not installed on this computer")
-            .withMessage(nm + " is a store product and its plugin is not installed here.\n\nOpen its store page in your browser to download the installer? The PEDAL BOARD stays open; after installing, reopen the PEDAL BOARD.")
-            .withButton("Open store page").withButton("Cancel").withAssociatedComponent(this),
-            [this, url](int r) { if (r == 1) { juce::URL(url).launchInDefaultBrowser(); flash("Store page opened in your browser. Install the plugin and reopen the PEDAL BOARD.", 8000); } });
+            .withMessage(nm + " is not installed on this computer.\n\nOpen the download page in your browser? The PEDAL BOARD stays open; install the plugin, then reopen the PEDAL BOARD.")
+            .withButton("Open download page").withButton("Cancel").withAssociatedComponent(this),
+            [this, url](int r) { if (r == 1) { juce::URL(url).launchInDefaultBrowser(); flash("Download page opened in your browser. Install the plugin and reopen the PEDAL BOARD.", 8000); } });
 #else
         juce::ignoreUnused(id);
 #endif
@@ -850,7 +850,7 @@ private:
     void drawStoreTag(juce::Graphics& g, pbui::R r, const std::string& id) {   // preco (ou "LOJA") no rodape do cartao de produto da loja; travado usa o cadeado
         if (!isStoreCard(id) || locked(id)) return; juce::String label = "STORE";
 #if PB_STORE
-        pbstore::Item it; if (store && store->item(pbstore::storeSlug(id), it) && it.price.size()) label = juce::String(it.price);
+        pbstore::Item it; if (store && store->item(pbstore::storeSlug(id), it)) label = (it.status == pbstore::Status::Owned || it.status == pbstore::Status::Free) ? juce::String("INSTALL") : it.price.size() ? juce::String(it.price) : label;   // liberado (conta do dono ou ja comprado): sem preco, so INSTALL
 #endif
         const pbui::R pill { r.getX() + r.getWidth() * 0.12f, r.getBottom() - r.getHeight() * 0.25f, r.getWidth() * 0.76f, r.getHeight() * 0.13f };
         g.setColour(pbui::orange.withAlpha(0.9f)); g.fillRoundedRectangle(pill, pill.getHeight() * 0.5f);
