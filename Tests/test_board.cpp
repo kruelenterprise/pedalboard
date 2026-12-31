@@ -11,6 +11,7 @@
 #include "Board/PrismPedal.h"
 #include "Board/AetherPedal.h"
 #include "Board/State.h"
+#include "Board/Rig.h"
 #include "Presets/ModePresets.h"
 #include <cstdio>
 #include <functional>
@@ -244,6 +245,24 @@ int main() {
       run(500, pk); CHECK(pk > 0.2f); b.pausePlay(); CHECK(b.play()); run(300, pk); CHECK(pk > 0.2f);                                              // pause/play com loop ligado
       b.stopPlay(); CHECK(b.play()); run(300, pk); CHECK(pk > 0.2f); b.setLoop(false); run(300, pk); CHECK(pk > 0.2f && b.active().getState() == prismrec::State::Play);
       fs::remove_all(base, ec); }
+    {   // regra de ligacao: cabecote -> caixa; cabecote nao liga em combo nem em outro cabecote
+        using pb::RigKind; using pb::Category;
+        CHECK(pb::rigKindOf("ED AUDIO Classic British 30 Valve Series", Category::Amplifiers) == RigKind::Head);
+        CHECK(pb::rigKindOf("ED AUDIO Bass Classic 300", Category::Amplifiers) == RigKind::Head);
+        CHECK(pb::rigKindOf("ED AUDIO Power EL34", Category::Amplifiers) == RigKind::Head);
+        CHECK(pb::rigKindOf("ED AUDIO Mini 1", Category::Amplifiers) == RigKind::Combo);
+        CHECK(pb::rigKindOf("ED AUDIO Stage American 40", Category::Amplifiers) == RigKind::Combo);
+        CHECK(pb::rigKindOf("ED AUDIO Bass Studio 100", Category::Amplifiers) == RigKind::Combo);
+        CHECK(pb::rigKindOf("ED AUDIO Acoustic Natural 30", Category::Amplifiers) == RigKind::Other);
+        CHECK(pb::rigKindOf(juce::String::fromUTF8("ED AUDIO 4\xc3\x9712 Straight").toStdString(), Category::Cabinets) == RigKind::Cabinet);
+        CHECK(pb::rigKindOf("ED AUDIO Ceramic Lead 60 Speaker", Category::Speakers) == RigKind::Cabinet);
+        CHECK(pb::rigKindOf("PRISM", Category::Modulation) == RigKind::Other);
+        const auto H = RigKind::Head, C = RigKind::Combo, X = RigKind::Cabinet, O = RigKind::Other;
+        CHECK(pb::rigProblem({ H, X }).isEmpty()); CHECK(pb::rigProblem({ O, H, O, X, O }).isEmpty());   // efeito entre cabecote e caixa: ok (loop de efeitos)
+        CHECK(pb::rigProblem({ C }).isEmpty()); CHECK(pb::rigProblem({ C, X }).isEmpty()); CHECK(pb::rigProblem({ H, X, C }).isEmpty());
+        CHECK(pb::rigProblem({ H, C }).isNotEmpty()); CHECK(pb::rigProblem({ H, O, C }).isNotEmpty()); CHECK(pb::rigProblem({ H, H }).isNotEmpty());
+        CHECK(pb::headWithoutCabinet({ H })); CHECK(!pb::headWithoutCabinet({ H, X })); CHECK(!pb::headWithoutCabinet({ C }));
+    }
     std::printf(fails ? "%d falha(s)\n" : "pedalboard: todos os testes passaram\n", fails);
     return fails != 0;
 }

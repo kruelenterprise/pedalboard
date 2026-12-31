@@ -22,6 +22,7 @@
 #include "HelpText.h"
 #include <map>
 #include <set>
+#include "Board/Rig.h"
 #include "BinaryData.h"
 
 namespace pbui {
@@ -313,7 +314,7 @@ public:
         if (miniDrag) { miniDrag = false; return; }
         if (panning) { const bool moved = panMoved; panning = false; panMoved = false; if (moved) { repaint(); return; } }
         if (dragSlot >= 0) { const int from = dragSlot; const bool wasDrag = dragging; dragSlot = -1; dragging = false; repaint();
-            if (wasDrag) { for (int i = 0; i < visibleSlots(); ++i) if (slotHit(i, p) && i != from) { board.swapSlots(from, i); return; } return; }
+            if (wasDrag) { for (int i = 0; i < visibleSlots(); ++i) if (slotHit(i, p) && i != from) { if (swapAllowed(from, i)) board.swapSlots(from, i); return; } return; }
             if (closeCross(from).contains(p)) { removeSlot(from); return; }                           // x no canto do pedal: remover
             if (switchZone(from).contains(p)) toggleBypass(from); else openEditor(from);        // so o pedal de pe liga/desliga; o resto abre o painel
             return; }
@@ -732,15 +733,27 @@ private:
     juce::uint32 lastAddTick = 0, highlightUntil = 0; int highlightSlot = -1;
     void pageChanged() { loadIcons(); closeEditor(); search.setVisible(page == 1); repaint(); }
     void setCategory(int c) { category = c; libScrollY = 0.f; if (page == 0) { page = 1; pendingSlot = -1; } pageChanged(); }
+    // ---- regra de ligacao (Board/Rig.h): cabecote -> caixa, nunca cabecote -> combo
+    std::vector<pb::RigKind> chainKinds(int extraSlot = -1, pb::RigKind extra = pb::RigKind::Other, int swapA = -1, int swapB = -1) const {
+        std::vector<pb::RigKind> k(pb::Board::kSlots, pb::RigKind::Other); std::vector<bool> has(pb::Board::kSlots, false);
+        for (int i = 0; i < pb::Board::kSlots; ++i) if (const auto* p = board.pedal(i)) { has[(size_t) i] = true; if (const auto* f = pb::findEffect(p->id())) k[(size_t) i] = pb::rigKindOf(f->name, f->category); }
+        if (extraSlot >= 0 && extraSlot < pb::Board::kSlots) { k[(size_t) extraSlot] = extra; has[(size_t) extraSlot] = true; }
+        if (swapA >= 0 && swapB >= 0 && swapA < pb::Board::kSlots && swapB < pb::Board::kSlots) { std::swap(k[(size_t) swapA], k[(size_t) swapB]); const bool t = has[(size_t) swapA]; has[(size_t) swapA] = has[(size_t) swapB]; has[(size_t) swapB] = t; }
+        std::vector<pb::RigKind> out; for (size_t i = 0; i < k.size(); ++i) if (has[i]) out.push_back(k[i]); return out;
+    }
+    bool swapAllowed(int a, int b) { const auto prob = pb::rigProblem(chainKinds(-1, pb::RigKind::Other, a, b)); if (prob.isEmpty() || !pb::rigProblem(chainKinds()).isEmpty()) return true; flash(prob.toUpperCase(), 7000); return false; }
     void addEffect(const pb::EffectInfo& e) {
         const auto now = juce::Time::getMillisecondCounter(); if (now - lastAddTick < 600) return;     // um clique = um efeito (ignora cliques repetidos)
+        const auto kind = pb::rigKindOf(e.name, e.category);
+        if (kind != pb::RigKind::Other) { int target = (pendingSlot >= 0 && !board.pedal(pendingSlot)) ? pendingSlot : firstFreeVisible(); if (target < 0 && visibleSlots() < pb::Board::kSlots) target = visibleSlots();
+            if (target >= 0) { const auto prob = pb::rigProblem(chainKinds(target, kind)); if (prob.isNotEmpty() && pb::rigProblem(chainKinds()).isEmpty()) { flash(prob.toUpperCase(), 8000); return; } } }
         int slot = -1; bool addedSlot = false; auto p = e.make();
         if (!p) { flash(TR("NAO FOI POSSIVEL CARREGAR ") + juce::String(e.name).toUpperCase(), 5000); return; }
         if (pendingSlot >= 0 && !board.pedal(pendingSlot)) { if (board.insert(pendingSlot, std::move(p))) slot = pendingSlot; } else { int f = firstFreeVisible(); bool grew = false; if (f < 0 && visibleSlots() < pb::Board::kSlots) { nSlotsUi = visibleSlots() + 1; f = firstFreeVisible(); grew = f >= 0; }   // cadeia cheia: abre um slot novo, como o ADD PEDAL
             if (f >= 0 && board.insert(f, std::move(p))) { slot = f; if (grew) addedSlot = true; } }
         if (slot < 0) { flash(TR("A CADEIA J\xc3\x81 TEM O M\xc3\x81XIMO DE ") + juce::String(pb::Board::kSlots) + TR(" PEDAIS. Remova um efeito para colocar outro."), 4500); return; }
         lastAddTick = now; pendingSlot = -1; highlightSlot = slot; highlightUntil = now + 1500;
-        page = 0; pageChanged(); scrollToSlot(slot); flash(juce::String(e.name) + TR(" ADICIONADO AO SLOT ") + juce::String(slot + 1) + (addedSlot ? TR(" (CADEIA AUMENTADA PARA ") + juce::String(visibleSlots()) + TR(" SLOTS)") : juce::String()), 3500);   // volta para a cadeia: o pedal aparece no slot
+        page = 0; pageChanged(); scrollToSlot(slot); const bool needCab = kind == pb::RigKind::Head && pb::headWithoutCabinet(chainKinds()); flash(juce::String(e.name) + TR(" ADICIONADO AO SLOT ") + juce::String(slot + 1) + (needCab ? juce::String(". HEAD HAS NO SPEAKER: ADD A CABINET AFTER IT.") : juce::String()) + (addedSlot ? TR(" (CADEIA AUMENTADA PARA ") + juce::String(visibleSlots()) + TR(" SLOTS)") : juce::String()), 3500);   // volta para a cadeia: o pedal aparece no slot
     }
     // ---- campo ADICIONAR EFEITO: carrega um plugin VST3/AU escolhido pelo usuario
     void pickFileOverlay(pbui::FilePicker::Options o, std::function<void(juce::File)> cb) {   // seletor de arquivos do app, sobre a interface
@@ -943,7 +956,7 @@ private:
     void slotMenu(int slot) {
         juce::PopupMenu m; auto* p = board.pedal(slot); if (!p) return;
         m.addItem(1, "Editar"); m.addItem(2, p->bypass.load() ? "Ligar" : "Desligar"); m.addSeparator(); m.addItem(3, TR("Mover para a esquerda"), slot > 0); m.addItem(4, TR("Mover para a direita"), slot < 5); m.addSeparator(); m.addItem(5, TR("Remover da cadeia"));
-        m.showMenuAsync(juce::PopupMenu::Options(), [this, slot](int id) { if (id == 1) openEditor(slot); else if (id == 2) toggleBypass(slot); else if (id == 3) { board.swapSlots(slot, slot - 1); repaint(); } else if (id == 4) { board.swapSlots(slot, slot + 1); repaint(); } else if (id == 5) removeSlot(slot); });
+        m.showMenuAsync(juce::PopupMenu::Options(), [this, slot](int id) { if (id == 1) openEditor(slot); else if (id == 2) toggleBypass(slot); else if (id == 3) { if (swapAllowed(slot, slot - 1)) board.swapSlots(slot, slot - 1); repaint(); } else if (id == 4) { if (swapAllowed(slot, slot + 1)) board.swapSlots(slot, slot + 1); repaint(); } else if (id == 5) removeSlot(slot); });
     }
     std::unique_ptr<pbskin::SkinAmpEditor> makeSkinEditor(pb::Pedal& p) {
         const auto key = skinKey(juce::String(p.name())); const auto si = dotSkins.find(key); if (si == dotSkins.end()) return nullptr;
