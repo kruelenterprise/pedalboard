@@ -138,6 +138,7 @@ public:
     // TIMBRE (a cadeia de efeitos com todos os ajustes): so e gravado quando o usuario escolhe SALVAR ao fechar; volta sozinho ao abrir.
     juce::String timbreNow() const { return pb::saveState(board)->toString(); }
     bool hasPedals() const { for (int i = 0; i < pb::Board::kSlots; ++i) if (board.pedal(i)) return true; return false; }
+    bool hasExternalPedal() const { for (int i = 0; i < pb::Board::kSlots; ++i) if (const auto* p = board.pedal(i)) if (const auto* f = pb::findEffect(p->id())) if (f->external) return true; return false; }
     bool timbreChanged() const { return hasPedals() ? timbreNow() != timbreSaved : timbreSaved.isNotEmpty(); }
     bool saveTimbre() {
         const auto f = dataFile("pedalboard-timbre.xml");
@@ -151,7 +152,7 @@ public:
     // Chamado ao fechar o app: pergunta se salva o timbre. done(true) = pode fechar.
     void confirmQuit(std::function<void(bool)> done) {
         savePrefs();
-        if (!timbreChanged()) { done(true); return; }
+        if (!timbreChanged() && !hasExternalPedal()) { done(true); return; }   // plugin externo: o estado interno dele pode mudar sem o app perceber; entao pergunta sempre
         juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle(TR("Salvar o timbre?"))
             .withMessage(TR("Voce alterou a cadeia de efeitos. Se nao salvar, o timbre atual sera perdido.")).withButton(TR("Salvar e sair")).withButton(TR("Sair sem salvar")).withButton("Cancelar").withAssociatedComponent(this),
             [this, done](int r) { if (r == 1) { if (saveTimbre()) done(true); else { flash(TR("NAO FOI POSSIVEL SALVAR")); done(false); } } else done(r == 2); });
@@ -826,13 +827,19 @@ private:
 #endif
     static bool isStoreCard(const std::string& id) { return id.rfind("store:", 0) == 0; }
 #if PB_STORE
+    // Nome canonico para saber se o produto da loja ja esta instalado: o plugin instalado pode ter nome antigo ("... Cone Monitor"), com "x" ou "×" nos gabinetes, ou sufixo ("Valve Series", "Instrument").
+    static std::string canonName(const std::string& n) {
+        juce::String t = juce::String(n).toLowerCase().replace(juce::String::fromUTF8("\xc3\x97"), "x");
+        for (auto suf : { " cone monitor", " speaker", " valve series", " instrument", " reference mic monitor" }) if (t.endsWith(suf)) { t = t.dropLastCharacters((int) std::strlen(suf)); break; }
+        juce::String o; for (auto c : t) if (juce::CharacterFunctions::isLetterOrDigit(c)) o << juce::String::charToString(c); return o.toStdString();
+    }
     void syncStoreProducts() {
         if (!store) return; const auto v = store->view(); auto& reg = pb::Registry::get();
-        std::set<juce::String> installed; for (auto& e : reg.list()) if (e.external && !isStoreCard(e.id)) installed.insert(juce::String(e.name).toUpperCase());
+        std::set<std::string> installed; for (auto& e : reg.list()) if (e.external && !isStoreCard(e.id)) installed.insert(canonName(e.name));
         std::set<std::string> want;
         for (auto& it : v.catalog.items) {
             if (it.slug.rfind("ed-audio-", 0) != 0 || it.category < 0 || it.category >= pb::kNumCategories) continue;
-            const auto up = juce::String(it.name).toUpperCase(); if (installed.count(up)) continue;
+            const auto up = juce::String(it.name).toUpperCase(); if (installed.count(canonName(it.name))) continue;
             pb::EffectInfo e; e.id = "store:" + it.slug; e.name = up.toStdString(); e.subtitle = "ED AUDIO STORE"; e.category = (pb::Category) it.category; e.make = [] { return std::unique_ptr<pb::Pedal>(); };
             reg.addExternal(std::move(e)); want.insert("store:" + it.slug);
         }
