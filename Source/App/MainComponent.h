@@ -482,6 +482,9 @@ private:
             alias.push_back({ kv.first, "ed-audio-" + kv.first.substr(19) + "-valve-series" });
         // Alto-falantes (076-089): repositorio "ed-audio-NNN-speaker-<nome>" -> chave "ed-audio-speaker-<nome>"; o plugin instalado se chama "ED AUDIO <Nome> Speaker" (antes "... Cone Monitor").
         for (auto& kv : dotSkins) if (kv.first.rfind("ed-audio-speaker-", 0) == 0) { const auto rest = kv.first.substr(17); alias.push_back({ kv.first, "ed-audio-" + rest + "-speaker" }); alias.push_back({ kv.first, "ed-audio-" + rest + "-cone-monitor" }); }
+        // Gabinetes (056-075): skin "ed-audio-cabinet-<nome>" -> plugin instalado "ED AUDIO <nome>" (ex.: "ED AUDIO 1x10 Compact"). Microfones (090-095): skin "ed-audio-microphone-<tipo>-<n>" -> "ED AUDIO <tipo> <n> Reference Mic Monitor".
+        for (auto& kv : dotSkins) { if (kv.first.rfind("ed-audio-cabinet-", 0) == 0) alias.push_back({ kv.first, "ed-audio-" + kv.first.substr(17) });
+            else if (kv.first.rfind("ed-audio-microphone-", 0) == 0) alias.push_back({ kv.first, "ed-audio-" + kv.first.substr(20) + "-reference-mic-monitor" }); }
         for (auto& a : alias) { dotSkins[a.second] = dotSkins[a.first]; const auto li = dotLayouts.find(a.first); if (li != dotLayouts.end()) dotLayouts[a.second] = li->second; }
     }
     const juce::Image* dotSkinFor(const pb::EffectInfo& e) const {
