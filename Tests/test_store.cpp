@@ -17,6 +17,16 @@ int main() {
     CHECK(!pbstore::verifyGrant(std::string(64, '0'), good, dev, 2000).ok);
     CHECK(!pbstore::verifyGrant(pub, "lixo", dev, 2000).ok);
 
+    {   // SHA-256 do instalador (conferencia do download): vetores conhecidos (FIPS 180-2) + arquivo maior que um bloco e maior que o buffer de leitura
+        const auto d = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pb_sha_test"); d.deleteRecursively(); d.createDirectory();
+        auto w = [&](const char* n, const juce::String& txt) { auto f = d.getChildFile(n); f.replaceWithText(txt, false, false, ""); return f; };
+        CHECK(pbstore::fileSha256Hex(w("e", "")) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        CHECK(pbstore::fileSha256Hex(w("abc", "abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        CHECK(pbstore::fileSha256Hex(w("l", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+        auto big = d.getChildFile("big"); { juce::FileOutputStream o(big); for (int i = 0; i < 1000000; ++i) o.writeByte('a'); }   // 1.000.000 x 'a'
+        CHECK(pbstore::fileSha256Hex(big) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+        CHECK(pbstore::fileSha256Hex(d.getChildFile("nao-existe")).isEmpty()); d.deleteRecursively();
+    }
     const auto c = pbstore::parseCatalog(R"({"ok":true,"account":{"email":"eu@x.com"},"app":{"latestVersion":"0.5.0","pageUrl":"https://s/p/pedal-board"},"grant":"G",
       "effects":[{"slug":"chorus","name":"PRISM","category":"modulation","status":"owned","price":null,"pageUrl":"u1"},
                  {"slug":"valoria","name":"VALORIA","category":"distortion","status":"for_sale","price":"US$ 10.00","pageUrl":"u2"},

@@ -18,6 +18,7 @@
 
 namespace pbstore {
 
+
 class Client : private juce::Thread {
 public:
     enum class Phase { Idle, Linking, WaitingPayment };
@@ -72,6 +73,12 @@ public:
                         const auto d = juce::JSON::parse(http("GET", "/api/app/tones/" + juce::String((juce::int64) (juce::int64) it["id"]), {}, t).body);
                         if ((bool) d["ok"] && saveLocal(name, d["tone"]["state"].toString())) ++added; } } }
             juce::MessageManager::callAsync([done, ok, added] { if (done) done(ok, added); }); });
+    }
+
+    // Instalacao em 1 clique (so conta do DONO, para teste): baixa o instalador mais novo do produto e instala o .vst3 em ~/Library/Audio/Plug-Ins/VST3
+    // (.zip com o bundle) ou abre o .pkg no Instalador. status() = andamento (thread de mensagens); done(ok, mensagem, codigo) no fim. Codigos: signed_out, owner_only, no_file, ...
+    void installPlugin(const std::string& slug, std::function<void(const juce::String&)> status, std::function<void(bool, const juce::String&, const juce::String&)> done) {
+        const auto t = token; queue([this, slug, status, done, t] { installNow(slug, status, done, t); });
     }
     bool signedIn() const { return view().signedIn; }
     void cancelWaiting() { cancel = true; set([](View& x) { x.phase = Phase::Idle; x.message.clear(); x.linkCode.clear(); }); }
@@ -136,6 +143,53 @@ private:
             wait(3000); refreshNow();
             if (view().own.count(slug)) { set([](View& x) { x.phase = Phase::Idle; x.waitingSlug.clear(); x.message = "Unlocked. Enjoy!"; }); return; } }
         set([](View& x) { if (x.phase == Phase::WaitingPayment) { x.phase = Phase::Idle; x.message = "Payment not confirmed yet. If you paid, it unlocks the next time PEDAL BOARD opens."; } });
+    }
+
+
+    void installNow(const std::string& slug, std::function<void(const juce::String&)> status, std::function<void(bool, const juce::String&, const juce::String&)> done, const juce::String& t) {
+        auto fin = [done](bool ok, const juce::String& msg, const juce::String& code) { juce::MessageManager::callAsync([done, ok, msg, code] { if (done) done(ok, msg, code); }); };
+        auto say = [status](const juce::String& m) { juce::MessageManager::callAsync([status, m] { if (status) status(m); }); };
+        if (t.isEmpty()) { fin(false, "Sign in to your ED AUDIO account first (SETUP).", "signed_out"); return; }
+#if JUCE_MAC || defined(PB_COMPILE_INSTALL)   // PB_COMPILE_INSTALL: so para compilar este trecho no Linux (verificacao de sintaxe)
+        say("Looking for the installer...");
+        const auto r = http("GET", "/api/app/plugin?slug=" + juce::String(slug) + "&platform=macos", {}, t);
+        const auto j = juce::JSON::parse(r.body);
+        if (r.status == 0) { fin(false, "No connection to the store.", "offline"); return; }
+        if (!(bool) j.getProperty("ok", false)) { const auto code = j.getProperty("code", "error").toString(); fin(false, code == "owner_only" ? "Only the owner account can install test builds." : code == "no_file" ? "No installer uploaded for macOS yet." : "The store could not provide the installer (" + code + ").", code); return; }
+        const auto url = j.getProperty("url", "").toString(), name = j.getProperty("filename", "").toString().replaceCharacters("/\\:", "---"), sha = j.getProperty("sha256", "").toString().toLowerCase();
+        const auto work = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pedalboard-install-" + juce::String(slug)); work.deleteRecursively(); work.createDirectory();
+        const auto pack = work.getChildFile(name.isEmpty() ? juce::String("installer.zip") : name);
+        {   // baixa em pedacos (mostra o andamento)
+            auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(30000).withNumRedirectsToFollow(5));
+            if (!in) { fin(false, "Download failed (no connection to the file server).", "download"); return; }
+            juce::FileOutputStream out(pack); if (!out.openedOk()) { fin(false, "Could not write the temporary file.", "disk"); return; }
+            const auto total = in->getTotalLength(); juce::int64 got = 0; int lastPct = -1; std::vector<char> buf(1 << 16);
+            for (;;) { const int n = in->read(buf.data(), (int) buf.size()); if (n <= 0) break; out.write(buf.data(), (size_t) n); got += n;
+                if (total > 0) { const int pct = (int) (100 * got / total); if (pct / 10 != lastPct / 10) { lastPct = pct; say("Downloading " + name + ": " + juce::String(pct) + "%"); } } }
+            out.flush();
+            if (total > 0 && got < total) { fin(false, "Download incomplete. Try again.", "download"); return; }
+        }
+        if (sha.isNotEmpty() && fileSha256Hex(pack) != sha) { fin(false, "The downloaded file does not match the store checksum. Nothing was installed.", "checksum"); return; }
+        if (name.endsWithIgnoreCase(".pkg")) {   // pacote do macOS: pede a senha do computador, entao so abre o Instalador
+            juce::ChildProcess().start(juce::StringArray { "/usr/bin/open", pack.getFullPathName() });
+            fin(true, "Installer opened. Finish the installation, then reopen the PEDAL BOARD.", "pkg"); return; }
+        if (!name.endsWithIgnoreCase(".zip")) { fin(false, "Unsupported installer type (" + name + ").", "unsupported"); return; }
+        say("Installing...");
+        const auto unz = work.getChildFile("unpacked"); unz.createDirectory();
+        { juce::ChildProcess p; if (!p.start(juce::StringArray { "/usr/bin/ditto", "-x", "-k", pack.getFullPathName(), unz.getFullPathName() }) || !p.waitForProcessToFinish(120000) || p.getExitCode() != 0) { fin(false, "Could not unpack the installer.", "unzip"); return; } }
+        const auto dest = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Library/Audio/Plug-Ins/VST3"); dest.createDirectory();
+        int n = 0; juce::StringArray names;
+        for (auto& b : unz.findChildFiles(juce::File::findFilesAndDirectories, true, "*.vst3")) {
+            if (b.getParentDirectory().getFullPathName().containsIgnoreCase(".vst3")) continue;   // so o bundle de cima
+            const auto target = dest.getChildFile(b.getFileName()); target.deleteRecursively();
+            juce::ChildProcess p; if (!p.start(juce::StringArray { "/usr/bin/ditto", b.getFullPathName(), target.getFullPathName() }) || !p.waitForProcessToFinish(120000) || p.getExitCode() != 0) { fin(false, "Could not copy " + b.getFileName() + " to the plug-ins folder.", "copy"); return; }
+            ++n; names.add(b.getFileNameWithoutExtension()); }
+        work.deleteRecursively();
+        if (n == 0) { fin(false, "The installer has no .vst3 plugin inside.", "empty"); return; }
+        fin(true, names.joinIntoString(", ") + " installed in ~/Library/Audio/Plug-Ins/VST3.", "vst3");
+#else
+        juce::ignoreUnused(slug, say); fin(false, "One-click install is available on macOS only for now.", "unsupported");
+#endif
     }
 
     struct Resp { int status = 0; juce::String body; };

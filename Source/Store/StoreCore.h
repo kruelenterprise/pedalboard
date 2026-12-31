@@ -15,6 +15,27 @@ extern "C" {
 
 namespace pbstore {
 
+// SHA-256 do arquivo (hex minusculo), em fluxo: confere o instalador baixado contra o valor que a loja informa.
+inline juce::String fileSha256Hex(const juce::File& f) {
+    static const juce::uint32 K[64] = { 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2 };
+    juce::uint32 h[8] = { 0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19 };
+    auto rotr = [](juce::uint32 x, int n) { return (x >> n) | (x << (32 - n)); };
+    auto block = [&](const juce::uint8* p) {
+        juce::uint32 w[64]; for (int i = 0; i < 16; ++i) w[i] = ((juce::uint32) p[i * 4] << 24) | ((juce::uint32) p[i * 4 + 1] << 16) | ((juce::uint32) p[i * 4 + 2] << 8) | (juce::uint32) p[i * 4 + 3];
+        for (int i = 16; i < 64; ++i) { const auto s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3), s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10); w[i] = w[i - 16] + s0 + w[i - 7] + s1; }
+        auto a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f2 = h[5], g = h[6], hh = h[7];
+        for (int i = 0; i < 64; ++i) { const auto S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = (e & f2) ^ (~e & g), t1 = hh + S1 + ch + K[i] + w[i], S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = S0 + mj; hh = g; g = f2; f2 = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2; }
+        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f2; h[6] += g; h[7] += hh; };
+    juce::FileInputStream in(f); if (!in.openedOk()) return {};
+    std::vector<juce::uint8> buf(1 << 16), carry; juce::uint64 total = 0;
+    for (;;) { const int n = in.read(buf.data(), (int) buf.size()); if (n <= 0) break; total += (juce::uint64) n; carry.insert(carry.end(), buf.begin(), buf.begin() + n);
+        size_t off = 0; for (; off + 64 <= carry.size(); off += 64) block(carry.data() + off); carry.erase(carry.begin(), carry.begin() + (long) off); }
+    carry.push_back(0x80); while (carry.size() % 64 != 56) carry.push_back(0);
+    const juce::uint64 bits = total * 8; for (int i = 7; i >= 0; --i) carry.push_back((juce::uint8) (bits >> (i * 8)));
+    for (size_t off = 0; off < carry.size(); off += 64) block(carry.data() + off);
+    juce::String out; for (auto v : h) out << juce::String::toHexString((int) v).paddedLeft('0', 8).substring(juce::String::toHexString((int) v).paddedLeft('0', 8).length() - 8); return out.toLowerCase();
+}
+
 // Efeito embutido no app -> produto (slug) na loja. Efeito sem entrada aqui nao e travado (ex.: plugin externo do usuario).
 inline std::string storeSlug(const std::string& effectId) {
     static const std::map<std::string, std::string> m = {

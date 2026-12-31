@@ -747,6 +747,7 @@ private:
         void run() override { fn(); }
         std::function<void()> fn;
     };
+    std::set<std::string> installing;   // slugs em instalacao (evita clique duplo)
     void startEdAudioDiscovery() {
         const auto reg = external.registeredPaths(); juce::Component::SafePointer<MainComponent> self(this);
         discover = std::make_unique<DiscoverThread>([this, reg, self] {
@@ -804,10 +805,10 @@ private:
         if (store) {
             std::vector<std::pair<std::string, int>> inst; for (auto& e : pb::effects()) inst.push_back({ e.id, (int) e.category });
             const auto v = store->view(); const auto b = pbstore::badges(inst, v.catalog, v.own, pb::kNumCategories); const auto& x = b[(size_t) (cat + 1)];
-            g.setFont(juce::FontOptions(15.f)); g.setColour(x.locked > 0 ? pbui::dim : pbui::text);
-            g.drawText(juce::String(x.owned) + "/" + juce::String(x.installed + x.fresh), (int) right, (int) y - 14, 52, 28, juce::Justification::centredRight);
-            if (x.fresh > 0) { const pbui::R pill { right - 34.f, y - 10.f, 40.f, 20.f }; g.setColour(pbui::orange); g.fillRoundedRectangle(pill, 10.f);
-                g.setColour(juce::Colour(0xff120c06)); g.setFont(juce::FontOptions(12.f, juce::Font::bold)); g.drawText("+" + juce::String(x.fresh) + TR(" NOVO"), pill.expanded(14.f, 0.f).withX(pill.getX() - 7.f).toNearestInt(), juce::Justification::centred); }
+            g.setFont(juce::FontOptions(14.f)); g.setColour(x.locked > 0 ? pbui::dim : pbui::text);   // contagem encostada na borda direita; o "+N" novo fica ao lado, sem cobrir nome nem numero
+            g.drawText(juce::String(x.owned) + "/" + juce::String(x.installed + x.fresh), (int) right - 8, (int) y - 14, 60, 28, juce::Justification::centredRight);
+            if (x.fresh > 0) { const pbui::R pill { right - 36.f, y - 8.f, 26.f, 16.f }; g.setColour(pbui::orange); g.fillRoundedRectangle(pill, 8.f);
+                g.setColour(juce::Colour(0xff120c06)); g.setFont(juce::FontOptions(11.f, juce::Font::bold)); g.drawText("+" + juce::String(x.fresh), pill.toNearestInt(), juce::Justification::centred); }
             return; }
 #endif
         g.drawText("(" + juce::String(countIn(cat)) + ")", (int) right, (int) y - 14, 52, 28, juce::Justification::centredRight);
@@ -835,14 +836,25 @@ private:
         repaint();
     }
 #endif
-    void openStoreCard(const std::string& id) {   // produto da loja que ainda nao esta instalado: pergunta antes de abrir o navegador (o app continua aberto)
+    void openStoreCard(const std::string& id) {   // produto da loja que ainda nao esta instalado: instala em 1 clique (conta do dono, teste) ou abre a pagina de download
 #if PB_STORE
-        pbstore::Item it; if (!store || !store->item(pbstore::storeSlug(id), it) || it.pageUrl.empty()) return;
-        const juce::String url(it.pageUrl), nm(it.name);
+        pbstore::Item it; if (!store || !store->item(pbstore::storeSlug(id), it)) return;
+        const juce::String url(it.pageUrl), nm(it.name); const std::string slug = it.slug; juce::Component::SafePointer<MainComponent> self(this);
         juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle("Not installed on this computer")
-            .withMessage(nm + " is not installed on this computer.\n\nOpen the download page in your browser? The PEDAL BOARD stays open; install the plugin, then reopen the PEDAL BOARD.")
-            .withButton("Open download page").withButton("Cancel").withAssociatedComponent(this),
-            [this, url](int r) { if (r == 1) { juce::URL(url).launchInDefaultBrowser(); flash("Download page opened in your browser. Install the plugin and reopen the PEDAL BOARD.", 8000); } });
+            .withMessage(nm + " is not installed on this computer.\n\nINSTALL NOW downloads the test build from the store and installs it for you (owner account). The PEDAL BOARD stays open.")
+            .withButton("Install now").withButton(url.isNotEmpty() ? "Open download page" : "Cancel").withButton("Cancel").withAssociatedComponent(this),
+            [self, url, nm, slug](int r) {
+                if (!self) return;
+                if (r == 1) {
+                    if (!self->installing.insert(slug).second) { self->flash("Already installing " + nm + "...", 3000); return; }
+                    self->flash("Installing " + nm + "...", 60000);
+                    self->store->installPlugin(slug, [self, nm](const juce::String& m) { if (self) self->flash(m, 60000); },
+                        [self, url, nm, slug](bool ok, const juce::String& msg, const juce::String& code) {
+                            if (!self) return; self->installing.erase(slug);
+                            if (ok) { self->flash(msg, 9000); if (code == "vst3") self->startEdAudioDiscovery(); self->repaint(); return; }
+                            if ((code == "owner_only" || code == "no_file") && url.isNotEmpty()) { self->flash(msg + " Opening the download page.", 9000); juce::URL(url).launchInDefaultBrowser(); return; }
+                            self->flash(msg, 12000); });
+                } else if (r == 2 && url.isNotEmpty()) { juce::URL(url).launchInDefaultBrowser(); self->flash("Download page opened in your browser. Install the plugin and reopen the PEDAL BOARD.", 8000); } });
 #else
         juce::ignoreUnused(id);
 #endif
