@@ -483,7 +483,10 @@ private:
         // Alto-falantes (076-089): repositorio "ed-audio-NNN-speaker-<nome>" -> chave "ed-audio-speaker-<nome>"; o plugin instalado se chama "ED AUDIO <Nome> Speaker" (antes "... Cone Monitor").
         for (auto& kv : dotSkins) if (kv.first.rfind("ed-audio-speaker-", 0) == 0) { const auto rest = kv.first.substr(17); alias.push_back({ kv.first, "ed-audio-" + rest + "-speaker" }); alias.push_back({ kv.first, "ed-audio-" + rest + "-cone-monitor" }); }
         // Gabinetes (056-075): skin "ed-audio-cabinet-<nome>" -> plugin instalado "ED AUDIO <nome>" (ex.: "ED AUDIO 1x10 Compact"). Microfones (090-095): skin "ed-audio-microphone-<tipo>-<n>" -> "ED AUDIO <tipo> <n> Reference Mic Monitor".
-        for (auto& kv : dotSkins) { if (kv.first.rfind("ed-audio-cabinet-", 0) == 0) alias.push_back({ kv.first, "ed-audio-" + kv.first.substr(17) });
+        for (auto& kv : dotSkins) { if (kv.first.rfind("ed-audio-cabinet-", 0) == 0) { const auto rest = kv.first.substr(17); alias.push_back({ kv.first, "ed-audio-" + rest });
+                std::string x = rest; for (size_t i = 1; i + 1 < x.size(); ++i) if (x[i] == 'x' && std::isdigit((unsigned char) x[i - 1]) && std::isdigit((unsigned char) x[i + 1])) x[i] = '-';   // o plugin tambem pode se chamar "1×10" (o sinal × vira "-" na chave)
+                if (x != rest) alias.push_back({ kv.first, "ed-audio-" + x }); }
+            else if (kv.first == "ed-audio-acoustic-professional-100") alias.push_back({ kv.first, kv.first + "-instrument" });   // o plugin se chama "... Acoustic Professional 100 Instrument"
             else if (kv.first.rfind("ed-audio-microphone-", 0) == 0) alias.push_back({ kv.first, "ed-audio-" + kv.first.substr(20) + "-reference-mic-monitor" }); }
         for (auto& a : alias) { dotSkins[a.second] = dotSkins[a.first]; const auto li = dotLayouts.find(a.first); if (li != dotLayouts.end()) dotLayouts[a.second] = li->second; }
     }
@@ -506,7 +509,7 @@ private:
     }
     // Biblioteca com rolagem vertical: 9 colunas, linhas de 194; so o que cai dentro de libView() aparece e recebe clique.
     float libScrollY = 0.f;
-    static pbui::R libView() { return pbui::R(334.f, 344.f, 1258.f, 388.f); }
+    static pbui::R libView() { return pbui::R(334.f, 344.f, 1258.f, 560.f); }
     float libMaxScroll() const { const int n = (int) visibleEffects().size() + 1; const int rows = (n + 8) / 9; return std::max(0.f, (float) rows * 194.f + 16.f - libView().getHeight()); }
     void clampLib() { libScrollY = juce::jlimit(0.f, libMaxScroll(), libScrollY); }
     pbui::R cardRect(int k) const { const int col = k % 9, row = k / 9; return { 336.f + (float) col * 140.f + 6.f, 352.f + (float) row * 194.f - libScrollY, 110.f, 170.f }; }
@@ -660,7 +663,7 @@ private:
         g.setColour(db > -1.f ? juce::Colours::red : (db > -12.f ? pbui::orange : pbui::on)); g.fillRoundedRectangle(b.withWidth(b.getWidth() * f), 3.f);
     }
     void paintLibraryPage(juce::Graphics& g) {
-        coverH(g, { 346, 293, 410, 34 }); coverH(g, { 1320, 293, 250, 32 }); g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(334.f, 344.f, 1258.f, 388.f), 16.f); g.setColour(juce::Colour(0xff0a0908)); g.fillRoundedRectangle(pbui::R(334.f, 752.f, 1258.f, 160.f), 14.f);                 // apaga a cadeia e os snapshots da arte (nao existem nesta pagina)
+        coverH(g, { 346, 293, 410, 34 }); coverH(g, { 1320, 293, 250, 32 }); g.setColour(juce::Colour(kLeather)); g.fillRoundedRectangle(pbui::R(334.f, 344.f, 1258.f, 568.f), 16.f); g.fillRect(pbui::R(1586.f, 736.f, 16.f, 176.f));   // a biblioteca ocupa tambem o espaco do painel de baixo da arte (sem snapshots aqui): mais area para navegar                 // apaga a cadeia e os snapshots da arte (nao existem nesta pagina)
         g.setColour(pbui::text); g.setFont(juce::FontOptions(20.f).withKerningFactor(0.2f)); g.drawText("EFFECTS LIBRARY", 356, 293, 620, 32, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xff15171a)); g.fillRoundedRectangle(pbui::R(1000, 291, 560, 30), 8.f); g.setColour(juce::Colour(0xff3c4044)); g.drawRoundedRectangle(pbui::R(1000.5f, 291.5f, 559, 29), 8.f, 1.3f);
         const auto infos = visibleEffects();
@@ -669,7 +672,6 @@ private:
         drawAddCard(g, cardRect((int) infos.size()));
         if (libMaxScroll() > 0.f) { const auto v = libView(); const float th = std::max(40.f, v.getHeight() * v.getHeight() / (v.getHeight() + libMaxScroll())); const float ty = v.getY() + (v.getHeight() - th) * (libScrollY / libMaxScroll()); g.setColour(pbui::orange.withAlpha(0.7f)); g.fillRoundedRectangle(v.getRight() - 9.f, ty, 5.f, th, 2.5f); } }
         if (infos.empty()) { g.setColour(pbui::dim); g.setFont(juce::FontOptions(20.f)); g.drawText(category >= 0 || search.getText().isNotEmpty() ? TR("Nenhum efeito aqui ainda.") : TR("Nenhum efeito."), pbui::kGrid.withTrimmedTop(260).withTrimmedLeft(150), juce::Justification::topLeft); }
-        g.setColour(pbui::dim); g.setFont(juce::FontOptions(16.f)); g.drawText(juce::String(infos.size()) + TR(" efeito(s). Clique num efeito para colocar na cadeia (") + juce::String(board.count()) + "/" + juce::String(visibleSlots()) + TR(").  A cadeia cresce sozinha ate 12.  Efeito novo: use o cartao ADICIONAR EFEITO (plugin VST3 / AU), sem mexer no codigo."), 358, 760, 1260, 26, juce::Justification::centredLeft);
     }
 
     void drawAddCard(juce::Graphics& g, pbui::R r) {   // cartao tracejado: adiciona um efeito novo (plugin VST3/AU) a biblioteca
