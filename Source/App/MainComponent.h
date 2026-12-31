@@ -360,6 +360,15 @@ public:
     void takesForTest(const std::vector<juce::File>& wavs, bool ask) { if (!strip) return; for (auto& f : wavs) strip->testImport(f); strip->testOpenTakes(ask); }
     void openGateForTest() { if (auto* nf = dynamic_cast<NativeFrame*>(editor.get())) nf->showGate(); }
     void referenceForTest(const juce::File& f) { if (strip) { strip->setReferenceSync(f); } }
+    void fakeStoreCardsForTest() {   // so verificacao visual (--fakestore): um cartao "store:<slug>" por skin embutida, como a loja entrega (nome em maiusculas, subtitulo ED AUDIO STORE)
+        for (int i = 0; i < BinaryData::namedResourceListSize; ++i) {
+            const juce::String orig = BinaryData::getNamedResourceOriginalFilename(BinaryData::namedResourceList[i]); if (!orig.startsWith("ed-audio-") || !orig.endsWith(".png")) continue;
+            const auto slug = orig.upToLastOccurrenceOf(".", false, false); const int n = slug.substring(9, 12).getIntValue();
+            pb::EffectInfo e; e.id = "store:" + slug.toStdString(); e.name = slug.toUpperCase().toStdString(); e.subtitle = "ED AUDIO STORE";
+            e.category = (n >= 56 && n <= 75) ? pb::Category::Cabinets : (n >= 76 && n <= 89) ? pb::Category::Speakers : pb::Category::Amplifiers; e.make = [] { return std::unique_ptr<pb::Pedal>(); };
+            pb::Registry::get().addExternal(std::move(e));
+        }
+    }
     void showPageForTest(int p, int cat) { page = p; category = cat; pageChanged(); }
 
 private:
@@ -826,9 +835,14 @@ private:
         repaint();
     }
 #endif
-    void openStoreCard(const std::string& id) {   // produto da loja que ainda nao esta instalado
+    void openStoreCard(const std::string& id) {   // produto da loja que ainda nao esta instalado: pergunta antes de abrir o navegador (o app continua aberto)
 #if PB_STORE
-        pbstore::Item it; if (store && store->item(pbstore::storeSlug(id), it) && it.pageUrl.size()) { juce::URL(juce::String(it.pageUrl)).launchInDefaultBrowser(); flash(TR("NAO INSTALADO: abrindo a pagina para baixar o instalador. Depois reabra o PEDAL BOARD."), 8000); }
+        pbstore::Item it; if (!store || !store->item(pbstore::storeSlug(id), it) || it.pageUrl.empty()) return;
+        const juce::String url(it.pageUrl), nm(it.name);
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle("Not installed on this computer")
+            .withMessage(nm + " is a store product and its plugin is not installed here.\n\nOpen its store page in your browser to download the installer? The PEDAL BOARD stays open; after installing, reopen the PEDAL BOARD.")
+            .withButton("Open store page").withButton("Cancel").withAssociatedComponent(this),
+            [this, url](int r) { if (r == 1) { juce::URL(url).launchInDefaultBrowser(); flash("Store page opened in your browser. Install the plugin and reopen the PEDAL BOARD.", 8000); } });
 #else
         juce::ignoreUnused(id);
 #endif
